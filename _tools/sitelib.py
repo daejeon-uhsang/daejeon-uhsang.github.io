@@ -265,6 +265,11 @@ def prose(text):
 # ---------------------------------------------------------------- 공통 조각
 def head(d, title, desc, path, ld=None, extra='', robots='', verify=False):
     url = BASE + path
+    ld = list(ld or [])
+    mod = next((x['dateModified'] for x in ld if isinstance(x, dict) and x.get('dateModified')), d.today)
+    if not any(isinstance(x, dict) and x.get('@type') == 'WebPage' for x in ld):
+        ld.append({'@context': 'https://schema.org', '@type': 'WebPage', 'url': url, 'name': title, 'inLanguage': 'ko',
+                   'dateModified': mod, 'isPartOf': {'@id': BASE + '/#restaurant'}})
     lds = ''.join(f'<script type="application/ld+json">{json.dumps(x, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")}</script>\n'
                   for x in (ld or []))
     return f'''<!doctype html>
@@ -280,6 +285,8 @@ def head(d, title, desc, path, ld=None, extra='', robots='', verify=False):
 <meta property="og:title" content="{e(title)}">
 <meta property="og:description" content="{e(oneline(desc))}">
 <meta property="og:url" content="{e(url)}">
+<meta property="og:updated_time" content="{mod}">
+<meta name="last-modified" content="{mod}">
 <meta property="og:image" content="{OG_IMAGE}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="only light">
@@ -319,7 +326,7 @@ def footer(d):
 <b>배경 그림 출처</b><br>
 국립고궁박물관·국립중앙박물관 소장 작품 이미지를 두 기관 누리집(e뮤지엄)에서 공공누리 제1유형(출처표시)으로 개방된 저작물로 이용했습니다. 작품별 상세 출처는 메뉴판 맨 아래에 있습니다.
 </div>
-<p class="small">방문 통계를 위해 Google Analytics를 사용하며, 이때 쿠키와 접속 기록(방문 페이지, 기기, 대략적 지역, IP 주소 등)이 Google(미국 등 해외 서버)에 전달·처리될 수 있습니다. 통계 목적 외에는 쓰지 않으며 이름·연락처는 받지 않습니다. 쿠키는 브라우저 설정에서 차단·삭제할 수 있고, Google 제공 차단 도구(<a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">tools.google.com/dlpage/gaoptout</a>)로 거부할 수 있습니다. 문의: <a href="{e(d.call)}">{e(d.store['telephoneDisplay'])}</a>. <a href="/privacy.html">개인정보 처리 안내</a></p>
+<p class="small">방문 통계를 위해 Google Analytics를 사용하며, 이때 쿠키와 접속 기록(방문 페이지, 기기, 대략적 지역, IP 주소 등)이 Google(미국 등 해외 서버)에 전달·처리될 수 있습니다. 통계 목적 외에는 쓰지 않으며 이름·연락처는 받지 않습니다. 메뉴판(/menu/)에서는 화면 흐름 분석(Microsoft Clarity)과 광고 성과 측정(Meta 픽셀)도 사용합니다. 쿠키는 브라우저 설정에서 차단·삭제할 수 있고, Google 제공 차단 도구(<a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">tools.google.com/dlpage/gaoptout</a>)로 거부할 수 있습니다. 문의: <a href="{e(d.call)}">{e(d.store['telephoneDisplay'])}</a>. <a href="/privacy.html">개인정보 처리 안내</a></p>
 </footer>
 '''
 
@@ -336,7 +343,7 @@ def restaurant_ld(d):
     return {
         '@context': 'https://schema.org', '@type': ['Restaurant', 'BarOrPub'],
         '@id': BASE + '/#restaurant',
-        'name': s['name'], 'alternateName': s['alternateName'], 'url': BASE + '/',
+        'name': s['name'], 'alternateName': s['alternateName'], 'url': BASE + '/', 'dateModified': d.today,
         'description': s['description'], 'telephone': s['telephone'],
         'address': {'@type': 'PostalAddress', **s['address']},
         'geo': {'@type': 'GeoCoordinates', **s['geo']},
@@ -353,8 +360,8 @@ def restaurant_ld(d):
     }
 
 
-def faq_ld(items):
-    return {'@context': 'https://schema.org', '@type': 'FAQPage',
+def faq_ld(d, items):
+    return {'@context': 'https://schema.org', '@type': 'FAQPage', 'dateModified': d.today,
             'mainEntity': [{'@type': 'Question', 'name': f['q'],
                             'acceptedAnswer': {'@type': 'Answer', 'text': f['a']}} for f in items]}
 
@@ -405,6 +412,19 @@ def home_desc(d):
             f'백순대 내장볶음·한우 뭉티기·전통주 잔술, 네이버 예약.')
 
 
+def pair_lines(d, c):
+    lines = list(c['lines'])
+    if c['kind'] == 'combo':
+        sec = [x for x in d.menu['sections'] if x.get('combo') and set(c['ids']) <= {i['id'] for i in x['items']}]
+        if not sec:
+            die('menu.json 에서 조합 문구(combo)를 찾지 못함')
+        if sec[0]['combo'].get('cond'):
+            lines.append(sec[0]['combo']['cond'] + '.')
+    else:
+        lines.append(f'전통주는 메뉴판에서 고르세요(샘플러 3종 {d.sampler_min}원부터).')
+    return lines
+
+
 def build_home(d):
     s, h = d.store, d.home
     cards = ''
@@ -415,15 +435,7 @@ def build_home(d):
         nm = lambda i: d.items[i]['name'].lstrip('↳ ').strip()
         title = ' + '.join(nm(i) for i in c['ids']) if c['kind'] == 'combo' else ' · '.join(nm(i) for i in c['ids'])
         prices = ' · '.join(f'{e(d.items[i]["name"])} {e(d.price_text(d.items[i]))}원' for i in c['ids'])
-        lines = list(c['lines'])
-        if c['kind'] == 'combo':
-            sec = [x for x in d.menu['sections'] if x.get('combo') and set(c['ids']) <= {i['id'] for i in x['items']}]
-            if not sec:
-                die('menu.json 에서 조합 문구(combo)를 찾지 못함')
-            if sec[0]['combo'].get('cond'):
-                lines.append(sec[0]['combo']['cond'] + '.')
-        else:
-            lines.append(f'전통주는 메뉴판에서 고르세요(샘플러 3종 {d.sampler_min}원부터).')
+        lines = pair_lines(d, c)
         ps = ''.join(f'<p>{e(oneline(x))}</p>' for x in lines)
         cards += f'<article class="card"><h3>{e(title)}</h3>{ps}<p class="price">{prices}</p></article>\n'
     faq_by = {f['slug']: f for f in d.faq}
@@ -490,7 +502,7 @@ def build_qa_index(d):
 </div>
 '''
     return page(d, '자주 묻는 질문 · 대전어상', f'대전어상 영업시간, 예약, 주차, 단체, 뭉티기, 전통주 등 자주 묻는 질문 {len(d.faq)}가지와 답.',
-                '/qa/', body, here='qa', ld=[faq_ld(d.faq)])
+                '/qa/', body, here='qa', ld=[faq_ld(d, d.faq)])
 
 
 def build_qa_one(d, f, i):
@@ -511,7 +523,7 @@ def build_qa_one(d, f, i):
 <nav class="prevnext" aria-label="이전 다음 질문">{pn}</nav>
 </div>
 '''
-    return page(d, f'{f["q"]} · 대전어상', oneline(f['a'])[:150], f'/qa/{f["slug"]}.html', body, here='qa', ld=[faq_ld([f])])
+    return page(d, f'{f["q"]} · 대전어상', oneline(f['a'])[:150], f'/qa/{f["slug"]}.html', body, here='qa', ld=[faq_ld(d, [f])])
 
 
 def guide_ld(d, g):
@@ -620,22 +632,41 @@ def build_privacy(d):
     tel = f'<a href="{e(d.call)}">{e(d.store["telephoneDisplay"])}</a>'
     body = f'''<section class="narrow priv" style="padding-top:16px;padding-bottom:24px">
 <h1>개인정보 처리 안내</h1>
-<p>대전어상 홈페이지(daejeon-uhsang.github.io)는 이름·연락처 같은 정보를 직접 받지 않습니다. 예약은 네이버 예약으로 이동해 진행하며, 이 대문 사이트에는 입력 칸이 없습니다. 아래는 방문 통계 도구를 쓰면서 자동으로 생기는 정보에 대한 안내입니다.</p>
+<p>대전어상 홈페이지·메뉴판(daejeon-uhsang.github.io)은 이름·연락처를 직접 받지 않습니다. 예약은 네이버 예약, 문의는 전화로 진행합니다. 아래는 방문 분석·광고 성과 측정 도구를 쓰면서 자동으로 생기는 정보에 대한 안내입니다. 대문(이 사이트)에서는 Google Analytics만 쓰고, 메뉴판(/menu/)에서는 Google Analytics·Microsoft Clarity·Meta 픽셀을 씁니다.</p>
 <h2>1. 처리하는 항목</h2>
-<p>쿠키와 접속 기록: 방문한 페이지, 기기 종류, 대략적인 지역, IP 주소 등.</p>
+<p>쿠키와 접속 기록(방문한 페이지, 기기·브라우저 종류, 대략적인 지역, IP 주소, 유입 경로), 화면에서 누른 위치·스크롤·이동 흐름. 메뉴판 주문 화면에서 손님이 직접 쓴 요청사항 글자는 화면 녹화에서 가려지도록 설정합니다.</p>
 <h2>2. 이용 목적</h2>
-<p>방문 통계(어떤 페이지를 얼마나 보는지)를 파악해 홈페이지를 개선하기 위해서만 씁니다. 통계 목적 외에는 쓰지 않습니다.</p>
+<ul>
+<li>Google Analytics: 방문 통계 파악</li>
+<li>Microsoft Clarity(메뉴판): 어디를 누르고 어디서 나가는지 화면 흐름(녹화·히트맵)을 분석해 메뉴판 개선</li>
+<li>Meta 픽셀(메뉴판): 광고 성과 측정(예약·전화 버튼을 누른 횟수 등)</li>
+</ul>
+<p>이 도구들이 이름·연락처를 요구하지는 않으며, 위 목적 외에는 쓰지 않습니다.</p>
 <h2>3. 국외 이전</h2>
-<p>방문 통계는 Google Analytics로 처리합니다. 위 정보는 Google LLC(미국) 등 해외 서버로 전달·처리될 수 있습니다. 거부 방법은 아래 4번을 참고하세요.</p>
+<ul>
+<li>Google LLC(미국) 등 · 항목: 쿠키·접속 기록 · 목적: 방문 통계</li>
+<li>Microsoft Corporation(미국) · 항목: 쿠키·접속 기록·화면 사용 흐름 · 목적: 이용 흐름 분석(메뉴판)</li>
+<li>Meta Platforms, Inc.(미국) · 항목: 쿠키·접속 기록·버튼 클릭 이벤트 · 목적: 광고 성과 측정(메뉴판)</li>
+</ul>
+<p>이전 시점·방법: 홈페이지 접속 시 인터넷을 통해 자동 전송됩니다. 각 사의 구체적인 이전 시각·서버 위치는 확인하지 못했습니다.</p>
 <h2>4. 거부 방법</h2>
-<p>쿠키는 사용하시는 브라우저 설정에서 차단·삭제할 수 있습니다. 또한 Google이 제공하는 차단 도구(<a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">tools.google.com/dlpage/gaoptout</a>)를 설치하면 Google Analytics 수집을 거부할 수 있습니다. 광고 신호와 광고 개인화 기능은 사용하지 않도록 설정되어 있습니다.</p>
+<ul>
+<li>공통: 브라우저 설정에서 쿠키 차단·삭제, 추적 방지 기능 사용</li>
+<li>Google: 차단 도구(<a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">tools.google.com/dlpage/gaoptout</a>) 설치. 광고 신호와 광고 개인화 기능은 사용하지 않도록 설정되어 있습니다.</li>
+<li>Microsoft Clarity: Digital Advertising Alliance 옵트아웃(<a href="https://optout.aboutads.info" rel="noopener">optout.aboutads.info</a>)에서 Microsoft를 선택하거나 Protect My Choices 확장 프로그램 사용(Microsoft Clarity FAQ 안내 기준)</li>
+<li>Meta: Facebook·Instagram 계정이 있으면 '광고 설정'에서 광고 활동 정보 관련 설정을 조정할 수 있습니다. 계정이 없는 방문자는 브라우저의 쿠키 차단이 기본 수단입니다.</li>
+</ul>
 <h2>5. 보관 기간</h2>
-<p>Google Analytics에 쌓인 방문 통계는 최대 14개월 보관 후 삭제되도록 운영합니다.</p>
+<ul>
+<li>Google Analytics: 사용자·이벤트 단위 상세 데이터는 최대 14개월 보관 후 삭제되도록 설정합니다(집계된 통계 보고서는 별도).</li>
+<li>Microsoft Clarity: 녹화 데이터는 기록 시점부터 30일 보관되며, 즐겨찾기 등으로 표시한 녹화는 더 오래(최대 9개월) 남을 수 있습니다(Clarity FAQ 기준, 조회 2026-12-14).</li>
+<li>Meta: Meta 정책에 따르며 대전어상이 별도 기간을 정할 수 없습니다(구체 기간은 확인하지 못했습니다).</li>
+</ul>
 <h2>6. 글꼴</h2>
 <p>이 홈페이지의 글꼴은 직접 보관해 제공하며, 글꼴을 불러오기 위해 Google에 접속하지 않습니다.</p>
 <h2>7. 문의처</h2>
 <p>대전어상 {tel}</p>
-<p class="small">메뉴판(/menu/)에서는 위 Google Analytics 외에 Microsoft Clarity(이용 흐름 분석)와 Meta 픽셀(광고 성과 측정)도 사용합니다.</p>
+<p class="small">기준일: {d.today}</p>
 </section>
 '''
     return page(d, '개인정보 처리 안내 · 대전어상', '대전어상 홈페이지의 방문 통계(Google Analytics) 수집 항목·목적·국외 이전·보관 기간·거부 방법·문의처 안내입니다.', '/privacy.html', body)
@@ -662,7 +693,7 @@ def llms(d):
     L = [f'# {s["name"]} ({s["alternateName"]})', '', f'> {s["description"]}', '',
          f'- 주소: {d.addr}', f'- 전화: {s["telephoneDisplay"]}', f'- 영업시간: {", ".join(h["label"] for h in s["hours"])} ({d.home["closedNote"]})']
     L += [f'- {x}' for x in s['notes']]
-    L += ['- 예약: 네이버 예약 ' + s['bookingUrl'], f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/ (전체 메뉴·가격: {BASE}/menu/llms.txt)', '']
+    L += ['- 예약: 네이버 예약 ' + s['bookingUrl'], f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/ (전체 메뉴·가격: {BASE}/menu/llms.txt, 한 파일 전문: {BASE}/llms-full.txt)', '']
     L += ['## 링크'] + [f'- {u}' for u in s['sameAs']] + ['']
     if d.news:
         L += ['## 최근 소식'] + [f'- [{n["date"]} {n["title"]}]({BASE}/news/{n["date"]}-{n["slug"]}.html)' for n in d.news[:10]] + ['']
@@ -675,7 +706,62 @@ def llms(d):
     return '\n'.join(L) + '\n'
 
 
-ROBOTS = f'User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/menu/sitemap.xml\n'
+AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User',
+           'Google-Extended', 'Googlebot', 'Bingbot', 'PerplexityBot', 'Applebot-Extended']  # 각 사 공식 문서에서 이름 확인(2026-12-14)
+ROBOTS = ''.join(f'User-agent: {b}\nAllow: /\n\n' for b in AI_BOTS) + \
+    f'User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\nSitemap: {BASE}/menu/sitemap.xml\n'
+
+
+def menu_price(sec_id, it):
+    b, g = it.get('priceBottle') or '', it.get('priceGlass') or ''
+    if sec_id.startswith('f'):
+        v = ' / '.join(x for x in (b, g) if x)
+        return v + '원' if v else ''
+    parts = ([f'병 {b}원'] if b else []) + ([f'잔 {g}원'] if g else [])
+    return ' / '.join(parts)
+
+
+def llms_full(d):
+    s, h = d.store, d.home
+    L = [f'# {s["name"]} ({s["alternateName"]}) 전체 안내', '',
+         f'> {s["description"]}', '', f'기준일: {d.today} (가격·메뉴는 메뉴판 원본 menu.json 기준, 입고 사정에 따라 바뀔 수 있음)', '',
+         '## 가게 정보', f'- 주소: {d.addr}', f'- 전화: {s["telephoneDisplay"]}',
+         f'- 영업시간: {", ".join(x["label"] for x in s["hours"])} ({h["closedNote"]})']
+    L += [f'- {x}' for x in s['notes']]
+    L += [f'- 위치: {s["localNote"]}', f'- 예약: 네이버 예약 {s["bookingUrl"]}', f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/',
+          f'- 요약판: {BASE}/llms.txt', '']
+    L += ['## 링크'] + [f'- {u}' for u in s['sameAs']] + ['']
+    L += ['## 전체 메뉴와 가격', f'기준일 {d.today}, 가격 단위 원. 단종·판매 중지 메뉴는 넣지 않았습니다.']
+    for sec in d.menu['sections']:
+        L += ['', f'### {sec["title"]}']
+        if sec.get('note'):
+            L.append(oneline(sec['note']))
+        for it in sec['items']:
+            nm = it['name'].lstrip('↳ ').strip()
+            row = f'- {nm}'
+            pr = menu_price(sec['id'], it)
+            if pr:
+                row += f' — {pr}'
+            if it.get('spec'):
+                row += f' ({oneline(it["spec"])})'
+            if it.get('desc'):
+                row += f': {oneline(it["desc"])}'
+            L.append(row)
+    L += ['', '## 추천 조합', f'{h["pairCards"][0]["_기준"] if False else ""}'.strip()]
+    L.pop()
+    for c in h['pairCards']:
+        nm = lambda i: d.items[i]['name'].lstrip('↳ ').strip()
+        L.append(f'### {" + ".join(nm(i) for i in c["ids"]) if c["kind"] == "combo" else " · ".join(nm(i) for i in c["ids"])}')
+        L += [f'- {oneline(x)}' for x in pair_lines(d, c)]
+        L.append('- 가격: ' + ' · '.join(f'{nm(i)} {d.price_text(d.items[i])}원' for i in c['ids']))
+    L += ['', '## 자주 묻는 질문 전문 (' + str(len(d.faq)) + '문항)', f'각 질문 페이지: {BASE}/qa/']
+    for f in d.faq:
+        L += ['', f'### {f["q"]}', f['a'], f'출처: {BASE}/qa/{f["slug"]}.html']
+    L += ['', '## 안내글', f'전체: {BASE}/guide/']
+    L += [f'- [{g["title"]}]({BASE}/guide/{g["slug"]}.html) ({g["keyword"]})' for g in d.guides]
+    L += [f'- [{g["title"]}]({BASE}/menu/guide/{g["slug"]}.html)' for g in d.menu_guides]
+    L += ['', f'최종 수정일: {d.today}', '주류는 19세 미만 판매하지 않습니다.']
+    return '\n'.join(L) + '\n'
 
 
 # ---------------------------------------------------------------- 금지어
@@ -708,6 +794,7 @@ def render_all(d):
     files['sitemap.xml'] = idx
     files['sitemap-root.xml'] = root
     files['llms.txt'] = llms(d)
+    files['llms-full.txt'] = llms_full(d)
     files['robots.txt'] = ROBOTS
     hits = forbidden_hits(d, files)
     if hits:

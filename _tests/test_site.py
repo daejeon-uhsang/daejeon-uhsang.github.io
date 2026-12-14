@@ -33,7 +33,7 @@ class Static(unittest.TestCase):
             self.assertEqual((ROOT / name).read_text(encoding='utf-8'), text, name + ' 이(가) 최신 빌드와 다름: python3 _tools/build.py')
 
     def test_forbidden_words_zero(self):
-        for p in PAGES + [ROOT / 'llms.txt', ROOT / 'sitemap.xml', ROOT / 'robots.txt']:
+        for p in PAGES + [ROOT / 'llms.txt', ROOT / 'llms-full.txt', ROOT / 'sitemap.xml', ROOT / 'robots.txt']:
             t = p.read_text(encoding='utf-8')
             for ph in D.home['allowedPhrases']:
                 t = t.replace(ph, '')
@@ -100,8 +100,9 @@ class Static(unittest.TestCase):
         self.assertIn('지나친 음주는 건강을 해칩니다', t)
 
     def test_d23_names_and_mungtigi(self):
-        for p in PAGES + [ROOT / 'llms.txt']:
+        for p in PAGES + [ROOT / 'llms.txt', ROOT / 'llms-full.txt']:
             tx = p.read_text(encoding='utf-8')
+            self.assertNotIn('한우 1++ 육회와 육사시미', tx, p.name)
             self.assertNotIn('한우 1++ 육사시미', tx.replace('한우 암소 1++ 육사시미', ''), p.name)
         self.assertIn('한우 암소 1++ 육사시미', (ROOT / 'qa/yukhoe-yuksasimi-cut.html').read_text(encoding='utf-8'))
         self.assertIn('(토요일 제외)', (ROOT / 'qa/mungtigi-reservation.html').read_text(encoding='utf-8'))
@@ -214,11 +215,39 @@ class Static(unittest.TestCase):
 
     def test_privacy_page(self):
         t = (ROOT / 'privacy.html').read_text(encoding='utf-8')
-        for w in ('처리하는 항목', '이용 목적', '국외 이전', 'Google LLC(미국)', '거부 방법', '보관 기간', '문의처', '0507-1382-0414', 'gaoptout'):
+        for w in ('처리하는 항목', '이용 목적', '국외 이전', 'Google LLC(미국)', 'Microsoft Clarity', 'Meta 픽셀', '30일 보관', 'optout.aboutads.info', '거부 방법', '보관 기간', '문의처', '0507-1382-0414', 'gaoptout'):
             self.assertIn(w, t)
         js = (ROOT / 'assets' / 'site.js').read_text(encoding='utf-8')
         self.assertEqual(js.count('allow_google_signals:false'), 2)
         self.assertEqual(js.count('allow_ad_personalization_signals:false'), 2)
+
+    def test_aeo_geo_1214(self):
+        rb = (ROOT / 'robots.txt').read_text(encoding='utf-8')
+        for b in ('GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended',
+                  'Googlebot', 'Bingbot', 'PerplexityBot', 'Applebot-Extended'):
+            self.assertRegex(rb, rf'User-agent: {b}\nAllow: /\n')
+        self.assertNotIn('Disallow', rb)
+        self.assertIn('Sitemap: https://daejeon-uhsang.github.io/sitemap.xml', rb)
+        lf = (ROOT / 'llms-full.txt').read_text(encoding='utf-8')
+        self.assertIn('기준일: 2026-12-14', lf)
+        self.assertIn('한우 암소 1++ 육사시미 — 35,000원', lf)
+        self.assertIn('순대볶음 주문 10건 중 약 3건에 파스타 면사리가 함께 나갔습니다(2025-12-14~2026-12-13, 889건 중 248건).', lf)
+        self.assertEqual(lf.count('\n### ') - sum(1 for s in D.menu['sections'] for _ in [0]) - len(D.home['pairCards']), len(D.faq))
+        for it in D.items.values():
+            self.assertIn(it['name'].lstrip('↳ ').strip(), lf)
+        for w in ('어복쟁반', '맛집', '폐업'):
+            self.assertNotIn(w, lf)
+        self.assertIn('llms-full.txt', (ROOT / 'llms.txt').read_text(encoding='utf-8'))
+        for p in PAGES:
+            t = p.read_text(encoding='utf-8')
+            self.assertIn('<meta property="og:updated_time" content="2026-12-14">', t, p.name)
+            self.assertIn('"dateModified"', t, p.name)
+        home = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'index.html').read_text(), re.S)[0])
+        self.assertEqual(home['dateModified'], '2026-12-14')
+        for k in ('servesCuisine', 'priceRange', 'acceptsReservations', 'hasMenu', 'geo'):
+            self.assertTrue(home.get(k) not in (None, '', []), k)
+        self.assertEqual(home['hasMenu'], 'https://daejeon-uhsang.github.io/menu/')
+        self.assertTrue((ROOT / '937f62f024457f97df7d72237b17e368.txt').read_text().strip() == '937f62f024457f97df7d72237b17e368')
 
     def test_menu_untouched(self):
         self.assertFalse((ROOT / 'menu').exists())

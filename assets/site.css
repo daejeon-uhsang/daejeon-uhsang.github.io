@@ -126,3 +126,4 @@ ul.plain.guidelist a{display:block;min-height:48px;padding:8px 0}
 .bottombar .b-reserve{flex:4}
 .bottombar .b-call{flex:6;padding:0 12px;white-space:nowrap}
 .priv a{display:inline-flex;align-items:center;min-height:48px}
+.priv ul{padding-left:20px;margin:0 0 12px}.priv li{margin:0 0 8px;line-height:1.7}.priv li a{word-break:break-all}

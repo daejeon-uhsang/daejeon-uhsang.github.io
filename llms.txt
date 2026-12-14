@@ -1,6 +1,6 @@
 # 대전어상 (大殿御床)
 
-> 신대방역 2번 출구 도보 9분, 월~토 새벽 2시까지(일요일 밤 12시까지) 여는 전통주 한식주점입니다. 백순대 내장볶음, 한우 뭉티기(최소 하루 전 예약, 토요일 제외), 한우 1++ 육회와 육사시미, 전통주 잔술을 냅니다. 4인 테이블 5개와 다찌석 4석, 단체 최대 20명, 네이버 예약 가능.
+> 신대방역 2번 출구 도보 9분, 월~토 새벽 2시까지(일요일 밤 12시까지) 여는 전통주 한식주점입니다. 백순대 내장볶음, 한우 뭉티기(최소 하루 전 예약, 토요일 제외), 궁중 한우 1++ 육회와 한우 암소 1++ 육사시미, 전통주 잔술을 냅니다. 4인 테이블 5개와 다찌석 4석, 단체 최대 20명, 네이버 예약 가능.
 
 - 주소: 서울특별시 관악구 조원로18길 23 1층
 - 전화: 0507-1382-0414
@@ -11,7 +11,7 @@
 - 단체 최대 20명(13명 이상·대관은 전화 또는 카카오톡 채널 '대전어상' 문의)
 - 예약: 네이버 예약 https://m.booking.naver.com/booking/6/bizes/1058283
 - 홈페이지: https://daejeon-uhsang.github.io/
-- 메뉴판: https://daejeon-uhsang.github.io/menu/ (전체 메뉴·가격: https://daejeon-uhsang.github.io/menu/llms.txt)
+- 메뉴판: https://daejeon-uhsang.github.io/menu/ (전체 메뉴·가격: https://daejeon-uhsang.github.io/menu/llms.txt, 한 파일 전문: https://daejeon-uhsang.github.io/llms-full.txt)
 
 ## 링크
 - https://m.place.naver.com/restaurant/1646646595
