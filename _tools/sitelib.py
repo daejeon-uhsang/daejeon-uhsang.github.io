@@ -10,6 +10,7 @@
 """
 import datetime
 import html
+import unicodedata
 import json
 import os
 import pathlib
@@ -28,6 +29,39 @@ e = lambda s: html.escape(str(s if s is not None else ''), quote=True)
 oneline = lambda s: re.sub(r'\s+', ' ', str(s or '')).strip()
 
 
+RESERVED_SLUGS = {'index', 'img'}
+
+
+def norm_date(v, what):
+    if not isinstance(v, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
+        die(f'{what}: 날짜는 YYYY-MM-DD 문자열')
+    try:
+        datetime.date.fromisoformat(v)
+    except ValueError:
+        die(f'{what}: 없는 날짜 {v}')
+    return v
+
+
+def check_decision(v, name):
+    if not isinstance(v, str) or not re.fullmatch(r'[A-Za-z0-9._-]{3,40}', v):
+        die(f'{name}: decision 은 승인 결정 번호 문자열(영문·숫자·-_. 3~40자)')
+
+
+def check_slug(v, name):
+    if not isinstance(v, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,80}', v) or v in RESERVED_SLUGS:
+        die(f'{name}: slug 는 영문 소문자·숫자·하이픈(예약어 {sorted(RESERVED_SLUGS)} 불가)')
+
+
+def check_photos(d, photos, kind, name, check_files=True):
+    if not isinstance(photos, list) or len(photos) > 5:
+        die(f'{name}: photos 는 최대 5장')
+    for ph in photos:
+        if not isinstance(ph, str) or not re.fullmatch(rf'/{kind}/img/[a-z0-9-]+\.webp', ph):
+            die(f'{name}: photos 는 /{kind}/img/*.webp')
+        if check_files and not (ROOT / ph.lstrip('/')).is_file():
+            die(f'{name}: 사진 파일이 없습니다 {ph}')
+
+
 def die(msg):
     sys.exit('빌드 실패: ' + msg)
 
@@ -41,7 +75,7 @@ def load_json(p):
 
 class Data:
     def __init__(self, today=None):
-        self.today = today or datetime.date.today().isoformat()
+        self.today = norm_date(today, '--today') if today else datetime.date.today().isoformat()
         self.store = load_json(SRC / 'seo' / 'store.json')
         self.faq_raw = load_json(SRC / 'seo' / 'faq.json')['items']
         self.menu = load_json(SRC / 'menu.json')
@@ -51,6 +85,8 @@ class Data:
         self.prices = {}
         for s in self.menu['sections']:
             for it in s.get('items', []):
+                if it['id'] in self.items:
+                    die(f'menu.json 에 ID 중복: {it["id"]}')
                 self.items[it['id']] = it
                 pt = self.price_text(it)
                 self.prices[it['name']] = pt
@@ -110,6 +146,7 @@ class Data:
             if f['q'] not in h['qaSlugs']:
                 die(f'_data/home.json qaSlugs 에 질문이 없습니다: {f["q"]}')
             slug, cat = h['qaSlugs'][f['q']]
+            check_slug(slug, 'qaSlugs')
             if cat not in h['qaCategories']:
                 die(f'분류 오류: {cat}')
             if slug in slugs:
@@ -141,31 +178,25 @@ class Data:
 
 
 # ---------------------------------------------------------------- 소식·안내글 검증
-def validate_news(d, n, name='소식'):
+def validate_news(d, n, name='소식', check_files=True):
     req = ('slug', 'date', 'category', 'title', 'body', 'photos', 'instagram_url', 'menu_ids', 'decision')
     for k in req:
         if k not in n:
             die(f'{name}: {k} 없음')
-    if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', n['slug']):
-        die(f'{name}: slug 는 영문 소문자·숫자·하이픈')
-    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', n['date']):
-        die(f'{name}: date 형식 YYYY-MM-DD')
-    datetime.date.fromisoformat(n['date'])
+    check_slug(n['slug'], name)
+    norm_date(n['date'], name + ' date')
+    if n.get('modified'):
+        norm_date(n['modified'], name + ' modified')
     if n['category'] not in d.home['newsCategories']:
         die(f'{name}: category 는 {d.home["newsCategories"]} 중 하나')
     if not (5 <= len(n['title']) <= 40):
         die(f'{name}: 제목은 5~40자')
     if not oneline(n['body']):
         die(f'{name}: 본문 비어 있음')
-    if not str(n['decision']).strip():
-        die(f'{name}: 승인 결정 번호(decision) 필요')
-    if not n['instagram_url'].startswith('https://www.instagram.com/'):
+    check_decision(n['decision'], name)
+    if not isinstance(n['instagram_url'], str) or not n['instagram_url'].startswith('https://www.instagram.com/'):
         die(f'{name}: instagram_url 형식')
-    if not isinstance(n['photos'], list) or len(n['photos']) > 5:
-        die(f'{name}: photos 는 최대 5장')
-    for ph in n['photos']:
-        if not re.fullmatch(r'/news/img/[a-z0-9-]+\.webp', ph):
-            die(f'{name}: photos 는 /news/img/*.webp (news_build.py가 변환·복사)')
+    check_photos(d, n['photos'], 'news', name, check_files)
     for mid in n['menu_ids']:
         if mid not in d.items:
             die(f'{name}: menu_ids {mid} 가 menu.json에 없음')
@@ -175,29 +206,25 @@ def validate_news(d, n, name='소식'):
     return n
 
 
-def validate_guide(d, g, name='안내글'):
+def validate_guide(d, g, name='안내글', check_files=True):
     """검색어별 안내 글(/guide/<slug>.html). 소식과 달리 날짜 없는 주소, 분류 대신 대상 검색어(keyword)."""
     for k in ('slug', 'date', 'title', 'keyword', 'body', 'photos', 'menu_ids', 'decision'):
         if k not in g:
             die(f'{name}: {k} 없음')
-    if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', g['slug']):
-        die(f'{name}: slug 는 영문 소문자·숫자·하이픈')
+    check_slug(g['slug'], name)
     if g['slug'] in {x['slug'] for x in d.menu_guides}:
         die(f'{name}: slug 가 /menu/guide/ 안내글과 같음(중복 글 방지)')
-    datetime.date.fromisoformat(g['date'])
+    norm_date(g['date'], name + ' date')
+    if g.get('modified'):
+        norm_date(g['modified'], name + ' modified')
     if not (5 <= len(g['title']) <= 60):
         die(f'{name}: 제목은 5~60자')
     if not oneline(g['keyword']) or not oneline(g['body']):
         die(f'{name}: keyword·body 필요')
-    if not str(g['decision']).strip():
-        die(f'{name}: 승인 결정 번호(decision) 필요')
+    check_decision(g['decision'], name)
     if g.get('description') and not (30 <= len(g['description']) <= 160):
         die(f'{name}: description 은 30~160자')
-    if not isinstance(g['photos'], list) or len(g['photos']) > 5:
-        die(f'{name}: photos 는 최대 5장')
-    for ph in g['photos']:
-        if not re.fullmatch(r'/guide/img/[a-z0-9-]+\.webp', ph):
-            die(f'{name}: photos 는 /guide/img/*.webp')
+    check_photos(d, g['photos'], 'guide', name, check_files)
     for mid in g['menu_ids']:
         if mid not in d.items:
             die(f'{name}: menu_ids {mid} 가 menu.json에 없음')
@@ -348,6 +375,8 @@ def intro(d):
     """본문 첫 문단. 검색어(신대방역 술집·2차·송년회·맛집)는 안내 문맥으로만 쓰고 자랑하지 않는다."""
     s = d.store
     a = s['address']
+    if '걸어서 9분' not in s['localNote'] or not any('최대 20명' in x for x in s['notes']):
+        die('store.json 과 대문 첫 문단(도보 9분·최대 20명)이 어긋남')
     return (f'신대방역 술집·2차·송년회 장소, 신대방역 맛집을 찾는 분께 안내합니다. 대전어상은 신대방역 2번 출구에서 걸어서 9분, '
             f'{a["addressLocality"]} {a["streetAddress"]}에 있는 전통주 한식주점입니다. '
             f'{d.hours_short}으로 새벽까지 열고, 단체는 최대 20명까지 앉으실 수 있습니다.')
@@ -363,7 +392,11 @@ def build_home(d):
     s, h = d.store, d.home
     cards = ''
     for c in h['pairCards']:
-        names = ' + '.join(f'{e(d.items[i]["name"])}' for i in c['ids'])
+        for i in c['ids']:
+            if not d.price_text(d.items[i]):
+                die(f'menu.json {i} 가격이 비어 있음')
+        nm = lambda i: d.items[i]['name'].lstrip('↳ ').strip()
+        title = ' + '.join(nm(i) for i in c['ids'][:2]) if c['kind'] == 'combo' else f'{nm(c["ids"][0])} · {nm(c["ids"][1])} + {c["suffix"]}'
         prices = ' · '.join(f'{e(d.items[i]["name"])} {e(d.price_text(d.items[i]))}원' for i in c['ids'])
         if c['kind'] == 'combo':
             sec = [x for x in d.menu['sections'] if x.get('combo') and set(c['ids']) <= {i['id'] for i in x['items']}]
@@ -372,7 +405,7 @@ def build_home(d):
             line = sec[0]['combo']['text'] + ' ' + sec[0]['combo'].get('cond', '')
         else:
             line = c['line']
-        cards += f'<article class="card"><h3>{e(c["title"])}</h3><p>{e(oneline(line))}</p><p class="price">{prices}</p></article>\n'
+        cards += f'<article class="card"><h3>{e(title)}</h3><p>{e(oneline(line))}</p><p class="price">{prices}</p></article>\n'
     faq_by = {f['slug']: f for f in d.faq}
     home_faq = ''.join(faq_details(faq_by[sl]) for sl in h['homeFaqSlugs'])
     guides = ''.join(f'<li><a href="/guide/{e(g["slug"])}.html">{e(g["title"])}</a></li>' for g in d.guides[:3])
@@ -566,10 +599,10 @@ def build_news_one(d, i):
 # ---------------------------------------------------------------- sitemap·llms·robots
 def sitemaps(d):
     urls = [('/', d.today), ('/qa/', d.today)] + [(f'/qa/{f["slug"]}.html', d.today) for f in d.faq]
-    urls.append(('/guide/', d.guides[0]['modified'] if d.guides else d.today))
+    urls.append(('/guide/', max([g['modified'] for g in d.guides] or [d.today])))
     urls += [(f'/guide/{g["slug"]}.html', g['modified']) for g in d.guides]
     if d.news:
-        urls.append(('/news/', d.news[0]['modified']))
+        urls.append(('/news/', max(n['modified'] for n in d.news)))
         urls += [(f'/news/{n["date"]}-{n["slug"]}.html', n['modified']) for n in d.news]
     root = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
             ''.join(f'<url><loc>{BASE}{u}</loc><lastmod>{m}</lastmod></url>\n' for u, m in urls) + '</urlset>\n')
@@ -606,10 +639,12 @@ def forbidden_hits(d, files):
     for name, text in files.items():
         if name.endswith('.css') or name.endswith('.js'):
             continue
+        text = unicodedata.normalize('NFC', text)
         for ph in d.home['allowedPhrases']:
             text = text.replace(ph, '')
+        flat = re.sub(r'[\s\u200b-\u200f\u2060\ufeff]+', '', html.unescape(text))
         for w in d.home['forbidden']:
-            if w in text:
+            if w in text or re.sub(r'\s+', '', w) in flat:
                 hits.append((name, w))
     return hits
 

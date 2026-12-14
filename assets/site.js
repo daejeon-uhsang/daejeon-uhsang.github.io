@@ -63,6 +63,6 @@
       document.querySelectorAll('.ncard').forEach(function(n){n.hidden=!!c&&n.getAttribute('data-cat')!==c;});
     });});
   }
-  function init(){badge();stale();chips();}
+  function init(){badge();stale();chips();setInterval(badge,30000);document.addEventListener('visibilitychange',function(){if(!document.hidden)badge();});}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

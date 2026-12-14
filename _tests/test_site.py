@@ -231,6 +231,41 @@ class NewsBuild(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse((self.site / 'guide/sindaebang-sulzip-guide.html').exists())
 
+    def test_6_security_and_rollback(self):
+        home = self.site / '_data/home.json'
+        before = home.read_text(encoding='utf-8')
+        for bad in ('news:../home', 'guide:../home', 'news:..', 'guide:a/../../home', 'guide:'):
+            r = subprocess.run([sys.executable, str(self.site / '_tools/news_build.py'), '--remove', bad], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0, bad)
+        self.assertEqual(home.read_text(encoding='utf-8'), before)
+        # slug 경로 이탈: 사진을 쓰기 전에 거절
+        r = self.run_nb(dict(self.good, slug='../../../outside'))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.tmp / 'outside-1.webp').exists())
+        # decision null·빈 값·modified HTML·예약어 slug
+        for k, v in (('decision', None), ('decision', ''), ('modified', '2026-12-12<img src=x>'), ('slug', 'index')):
+            self.assertNotEqual(self.run_nb(dict(self.GUIDE, **{k: v})).returncode, 0, (k, v))
+        # 실패(두 번째 사진 없음) 시 첫 사진도 남기지 않음
+        r = self.run_nb(dict(self.good, slug='twophoto', photos=[str(self.photo), str(self.tmp / 'nope.jpg')]))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(list((self.site / 'news/img').glob('*twophoto*')) if (self.site / 'news/img').exists() else [], [])
+        # 기존 글 재생성이 금지어로 실패해도 기존 사진·글 보존
+        self.assertEqual(self.run_nb(self.good).returncode, 0)
+        img = self.site / 'news/img/2026-12-12-mungtigi-1.webp'
+        data = img.read_bytes()
+        self.assertNotEqual(self.run_nb(dict(self.good, body='취하도록 드세요')).returncode, 0)
+        self.assertEqual(img.read_bytes(), data)
+        self.assertTrue((self.site / 'news/2026-12-12-mungtigi.html').exists())
+        # 공백·폭 없는 문자 끼워 넣은 금지어
+        self.assertNotEqual(self.run_nb(dict(self.good, body='몸에\u200b 좋은 안주')).returncode, 0)
+        # 없는 사진 경로
+        self.assertNotEqual(self.run_nb(dict(self.good, photos=['/news/img/missing.webp'])).returncode, 0)
+        # dry-run 삭제는 아무것도 지우지 않음
+        r = subprocess.run([sys.executable, str(self.site / '_tools/news_build.py'), '--remove', 'news:2026-12-12-mungtigi', '--dry-run'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        self.assertTrue((self.site / '_data/news/2026-12-12-mungtigi.json').exists())
+        subprocess.run([sys.executable, str(self.site / '_tools/news_build.py'), '--remove', 'news:2026-12-12-mungtigi', '--today', '2026-12-14'], check=True, capture_output=True)
+
     def test_4_build_and_remove(self):
         r = self.run_nb(self.good)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
@@ -241,7 +276,7 @@ class NewsBuild(unittest.TestCase):
         self.assertEqual(j[0]['datePublished'], '2026-12-12')
         self.assertIn('45,000', page)  # 가격은 menu.json 값으로 치환
         self.assertNotIn('{한우뭉티기}', page)
-        self.assertTrue((self.site / 'news/img/mungtigi-1.webp').exists())
+        self.assertTrue((self.site / 'news/img/2026-12-12-mungtigi-1.webp').exists())
         home = (self.site / 'index.html').read_text(encoding='utf-8')
         self.assertIn('id="recent-news"', home)
         self.assertIn('2026-12-12-mungtigi.html', (self.site / 'news/index.html').read_text())

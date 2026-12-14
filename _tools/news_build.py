@@ -12,18 +12,51 @@ JSON 의 "kind": "news"(기본) 또는 "guide".
        본문의 {메뉴명}은 menu.json 가격으로 치환, '## 제목' 줄은 소제목, 빈 줄은 문단 나눔. 금지어가 있으면 실패.
 안전장치: 생성만 한다. git push·배포는 하지 않는다(게시 담당이 승인 뒤 직접). 실패하면 이번에 만든 파일을 되돌린다.
 """
-import json, pathlib, sys
+import json, pathlib, re, shutil, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sitelib
 from sitelib import ROOT, die
 
 
+TOUCHED = ['_data/news', '_data/guides', 'news', 'guide', 'qa', 'index.html', 'sitemap.xml', 'sitemap-root.xml', 'llms.txt', 'robots.txt']
+
+
+def snapshot(tmp):
+    for t in TOUCHED:
+        src = ROOT / t
+        if src.is_dir():
+            shutil.copytree(src, tmp / t)
+        elif src.is_file():
+            (tmp / t).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, tmp / t)
+
+
+def restore(tmp):
+    for t in TOUCHED:
+        dst = ROOT / t
+        if dst.is_dir():
+            shutil.rmtree(dst)
+        elif dst.is_file():
+            dst.unlink()
+        if (tmp / t).exists():
+            if (tmp / t).is_dir():
+                shutil.copytree(tmp / t, dst)
+            else:
+                shutil.copy2(tmp / t, dst)
+
+
+def photo_name(kind, n, i):
+    return f'{n["date"]}-{n["slug"]}-{i}.webp' if kind == 'news' else f'{n["slug"]}-{i}.webp'
+
+
 def convert_photos(n, kind):
-    """실사진 → 1080px 이하 WebP, /<kind>/img/<slug>-N.webp. 이미 사이트 경로면 그대로."""
-    made, out = [], []
+    """실사진 → 1080px 이하 WebP, /<kind>/img/ 아래. 이미 사이트 경로면 그대로. (slug·날짜 검증을 마친 뒤에만 호출)"""
+    out = []
     pre = f'/{kind}/img/'
     for i, ph in enumerate(n['photos'], 1):
-        if str(ph).startswith(pre):
+        if not isinstance(ph, str):
+            die('photos 는 문자열 경로')
+        if ph.startswith(pre):
             out.append(ph); continue
         src = pathlib.Path(ph).expanduser()
         if not src.is_file():
@@ -32,75 +65,101 @@ def convert_photos(n, kind):
             from PIL import Image
         except ImportError:
             die('Pillow가 필요합니다 (pip install Pillow)')
-        dst = ROOT / kind / 'img' / f'{n["slug"]}-{i}.webp'
+        imgdir = (ROOT / kind / 'img').resolve()
+        dst = (imgdir / photo_name(kind, n, i)).resolve()
+        if imgdir not in dst.parents:
+            die('사진 저장 경로 오류')
         dst.parent.mkdir(parents=True, exist_ok=True)
-        im = Image.open(src).convert('RGB')
+        try:
+            im = Image.open(src).convert('RGB')
+        except Exception as ex:
+            die(f'사진을 읽을 수 없음: {ph} ({ex})')
         if im.width > 1080:
             im = im.resize((1080, round(im.height * 1080 / im.width)))
         im.save(dst, 'WEBP', quality=80)
-        made.append(dst)
         out.append(pre + dst.name)
-    return out, made
+    return out
 
 
 def data_path(kind, n):
-    return ROOT / '_data' / ('news' if kind == 'news' else 'guides') / (f'{n["date"]}-{n["slug"]}.json' if kind == 'news' else f'{n["slug"]}.json')
+    base = ROOT / '_data' / ('news' if kind == 'news' else 'guides')
+    return base / (f'{n["date"]}-{n["slug"]}.json' if kind == 'news' else f'{n["slug"]}.json')
+
+
+KEY_RE = {'news': r'\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*', 'guide': r'[a-z0-9][a-z0-9-]*'}
+
+
+def guarded(fn, today):
+    """스냅샷 → 실행 → 어떤 예외든 전부 되돌림."""
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    try:
+        snapshot(tmp)
+        try:
+            return fn()
+        except BaseException:
+            restore(tmp)
+            raise
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def main(argv):
     today = argv[argv.index('--today') + 1] if '--today' in argv else None
+    dry = '--dry-run' in argv
     if argv[:1] == ['--remove']:
-        kind, _, key = argv[1].partition(':')
-        if kind not in ('news', 'guide') or not key:
+        if len(argv) < 2:
             die('--remove news:<날짜-슬러그> 또는 guide:<슬러그>')
-        p = ROOT / '_data' / ('news' if kind == 'news' else 'guides') / f'{key}.json'
-        if not p.is_file():
+        kind, _, key = argv[1].partition(':')
+        if kind not in KEY_RE or not re.fullmatch(KEY_RE[kind], key):
+            die('--remove news:<날짜-슬러그> 또는 guide:<슬러그> (형식 오류)')
+        folder = (ROOT / '_data' / ('news' if kind == 'news' else 'guides')).resolve()
+        p = (folder / f'{key}.json').resolve()
+        if p.parent != folder or not p.is_file():
             die(f'{argv[1]} 이(가) 없습니다')
-        p.unlink()
-        d = sitelib.Data(today)
-        sitelib.write_all(d)
+        if dry:
+            print('시험 통과(dry-run): 삭제하지 않았습니다.')
+            return
+
+        def do():
+            p.unlink()
+            sitelib.write_all(sitelib.Data(today))
+        guarded(do, today)
         print(f'{argv[1]} 삭제, 목록·sitemap 재생성. 푸시는 하지 않았습니다.')
         return
-    srcs = [a for a in argv if not a.startswith('--') and a != today]
+    srcs = [a for i, a in enumerate(argv) if not a.startswith('--') and (i == 0 or argv[i - 1] != '--today')]
     if len(srcs) != 1:
         die('사용: news_build.py <승인본.json> [--dry-run]')
-    n = json.loads(pathlib.Path(srcs[0]).expanduser().read_text(encoding='utf-8'))
+    try:
+        n = json.loads(pathlib.Path(srcs[0]).expanduser().read_text(encoding='utf-8'))
+    except (OSError, ValueError) as ex:
+        die(f'승인본을 읽을 수 없음: {ex}')
+    if not isinstance(n, dict):
+        die('승인본은 JSON 객체')
     kind = n.pop('kind', 'news')
     if kind not in ('news', 'guide'):
         die('kind 는 news 또는 guide')
     check = sitelib.validate_news if kind == 'news' else sitelib.validate_guide
     d0 = sitelib.Data(today)
-    if not isinstance(n.get('photos'), list) or len(n['photos']) > 5:
-        die('photos 는 최대 5장 목록')
-    dry = '--dry-run' in argv
-    made, target, prior = [], None, None
-    try:
-        if dry:
-            n['photos'] = [p if str(p).startswith(f'/{kind}/img/') else f'/{kind}/img/{n.get("slug", "x")}-{i}.webp' for i, p in enumerate(n['photos'], 1)]
-            item = check(d0, n, '승인본')
-            lst = d0.news if kind == 'news' else d0.guides
-            lst.append(item)
-            lst.sort(key=lambda x: (x.get('modified', x['date']), x['slug']), reverse=True)
-            sitelib.render_all(d0)
-            print('시험 통과(dry-run): 파일을 쓰지 않았습니다.')
-            return
-        n['photos'], made = convert_photos(n, kind)
+    # 1단계: 기본 검증(사진 쓰기 전). 사진은 형식만 보고 파일 존재는 변환 뒤에 확인
+    probe = dict(n)
+    probe['photos'] = [f'/{kind}/img/x.webp' for _ in (n.get('photos') or [])] if isinstance(n.get('photos'), list) else n.get('photos')
+    item = check(d0, probe, '승인본', check_files=False)
+    if dry:
+        lst = d0.news if kind == 'news' else d0.guides
+        lst.append(item)
+        lst.sort(key=lambda x: (x.get('modified', x['date']), x['slug']), reverse=True)
+        sitelib.render_all(d0)
+        print('시험 통과(dry-run): 파일을 쓰지 않았습니다.')
+        return
+
+    def do():
+        n['photos'] = convert_photos(n, kind)
         check(d0, n, '승인본')
         target = data_path(kind, n)
         target.parent.mkdir(parents=True, exist_ok=True)
-        prior = target.read_text(encoding='utf-8') if target.exists() else None
         target.write_text(json.dumps(n, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        d = sitelib.Data(today)
-        files = sitelib.write_all(d)
-    except SystemExit:
-        for m in made:
-            m.unlink(missing_ok=True)
-        if target and not dry:
-            if prior is None:
-                target.unlink(missing_ok=True)
-            else:
-                target.write_text(prior, encoding='utf-8')
-        raise
+        return sitelib.write_all(sitelib.Data(today))
+    files = guarded(do, today)
     url = f'/news/{n["date"]}-{n["slug"]}.html' if kind == 'news' else f'/guide/{n["slug"]}.html'
     print(f'{kind} 생성 완료: {url} (전체 파일 {len(files)}개 갱신).')
     print('푸시는 하지 않았습니다. 사장님 승인 뒤 게시 담당이 git add/commit/push 하세요.')
