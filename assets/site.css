@@ -20,10 +20,10 @@ h2{font-size:22px;margin:0 0 12px}
 h3{font-size:18px;margin-bottom:6px}
 /* 상단 바 */
 .topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:4px 12px;background:var(--paper);border-bottom:2px solid var(--gold)}
-.logo{font-family:var(--serif);font-weight:800;font-size:18px;color:var(--ink);text-decoration:none;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
+.logo{font-family:var(--serif);font-weight:800;font-size:18px;color:var(--ink);text-decoration:none;min-height:48px;display:inline-flex;align-items:center;white-space:nowrap}
 .logo span{font-weight:400;font-size:16px;margin-left:6px;display:none}
 .topbar nav{display:flex;gap:2px}
-.topbar nav a{color:var(--ink);text-decoration:none;font-weight:500;min-height:44px;min-width:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center}
+.topbar nav a{color:var(--ink);text-decoration:none;font-weight:500;min-height:48px;min-width:48px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center}
 .topbar nav a[aria-current]{border-bottom:3px solid var(--gold)}
 .pc-only{display:none!important}
 /* 대문 머리 띠 */
@@ -51,10 +51,10 @@ h3{font-size:18px;margin-bottom:6px}
 .card{border:1px solid var(--line);border-left:5px solid var(--crimson);background:var(--paper2);padding:12px 14px;margin-bottom:12px}
 .card .price{color:var(--muted);font-size:16px;margin-top:4px}
 .sec{margin:28px 0}
-.more{font-weight:700;display:inline-flex;align-items:center;min-height:44px}
+.more{font-weight:700;display:inline-flex;align-items:center;min-height:48px}
 ul.plain{list-style:none}
 ul.plain li{padding:2px 0}
-ul.links a{display:flex;align-items:center;min-height:44px}
+ul.links a{display:flex;align-items:center;min-height:48px}
 .newslist{list-style:none}
 .newslist a{display:flex;gap:10px;align-items:center;min-height:48px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
 .newslist .d{color:var(--muted);font-weight:500;white-space:nowrap}
@@ -68,12 +68,12 @@ details.qa[open] summary::before{content:'▾'}
 .qgroup{margin-top:20px}
 .answer{font-size:18px;margin:12px 0 20px}
 .lead,.help,.rel{margin:12px 0}
-.crumb{min-height:44px;display:flex;align-items:center}
+.crumb{min-height:48px;display:flex;align-items:center}
 .prevnext{display:flex;flex-direction:column;gap:4px;margin:20px 0}
-.prevnext a{display:flex;align-items:center;min-height:44px}
+.prevnext a{display:flex;align-items:center;min-height:48px}
 /* 칩 */
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.chip{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--line);background:var(--paper);color:var(--ink);font:500 16px var(--sans);text-decoration:none;border-radius:22px;cursor:pointer}
+.chip{display:inline-flex;align-items:center;min-height:48px;padding:0 14px;border:2px solid var(--line);background:var(--paper);color:var(--ink);font:500 16px var(--sans);text-decoration:none;border-radius:22px;cursor:pointer}
 .chip.on{border-color:var(--crimson);background:var(--crimson);color:var(--white)}
 .chip.static{min-height:32px;cursor:default}
 /* 소식 */
@@ -91,7 +91,7 @@ details.qa[open] summary::before{content:'▾'}
 /* 푸터·하단 바 */
 .foot{border-top:2px solid var(--gold);margin-top:32px;padding:16px;max-width:960px;margin-inline:auto}
 .foot p{margin:6px 0}
-.foot .links a{display:inline-flex;align-items:center;min-height:44px}
+.foot .links a{display:inline-flex;align-items:center;min-height:48px}
 .art-credit{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:16px;line-height:1.7}
 .art-credit b{color:var(--ink)}
 .small{color:var(--muted)}
@@ -114,6 +114,9 @@ details.qa[open] summary::before{content:'▾'}
 
 .guidelist a{display:block;padding:8px 0;color:var(--crimson)}
 .guidelist li{border-bottom:1px solid var(--line)}
-ul.plain a{display:inline-flex;align-items:center;min-height:44px}
-.crumb a,.rel a,.help a,.menubox a,.empty a,.prevnext a,.more,.foot a{display:inline-flex;align-items:center;min-height:44px}
+ul.plain a{display:inline-flex;align-items:center;min-height:48px}
+.crumb a,.rel a,.help a,.menubox a,.empty a,.prevnext a,.more,.foot a{display:inline-flex;align-items:center;min-height:48px}
 .rel{display:flex;flex-wrap:wrap;gap:0 14px}
+ul.plain.guidelist a{display:block;min-height:48px;padding:8px 0}
+.guidelist .meta{display:block;margin-top:2px}
+.bottombar a:focus-visible{outline:3px solid #ffffff;outline-offset:-6px}

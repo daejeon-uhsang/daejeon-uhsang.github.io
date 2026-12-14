@@ -8,6 +8,7 @@
 JSON 의 "kind": "news"(기본) 또는 "guide".
  news : slug, date, category(주류 입고·신메뉴·뭉티기 입고·시즌 안내), title(5~40자), body, photos[], instagram_url, menu_ids[], decision
  guide: slug, date, title(5~60자), keyword(노릴 검색어), description(선택 30~160자), body, photos[], menu_ids[], decision, modified(선택)
+ 가격 표기: {메뉴명}=병·잔·소/중 구분 포함 전체 가격 문자열(예 '중 45,000'), 숫자만 필요하면 문장을 맞춰 쓴다.
  공통: photos 는 실사진 로컬 경로(최대 5장, 1080px WebP로 변환), decision 은 사장님 승인 결정 번호(필수),
        본문의 {메뉴명}은 menu.json 가격으로 치환, '## 제목' 줄은 소제목, 빈 줄은 문단 나눔. 금지어가 있으면 실패.
 안전장치: 생성만 한다. git push·배포는 하지 않는다(게시 담당이 승인 뒤 직접). 실패하면 이번에 만든 파일을 되돌린다.

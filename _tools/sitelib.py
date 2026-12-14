@@ -302,7 +302,7 @@ def footer(d):
 <b>배경 그림 출처</b><br>
 국립고궁박물관·국립중앙박물관 소장 작품 이미지를 두 기관 누리집(e뮤지엄)에서 공공누리 제1유형(출처표시)으로 개방된 저작물로 이용했습니다. 작품별 상세 출처는 메뉴판 맨 아래에 있습니다.
 </div>
-<p class="small">방문 통계를 위해 Google Analytics를 사용합니다.</p>
+<p class="small">방문 통계를 위해 Google Analytics(쿠키 사용)를 씁니다. 방문한 페이지·기기 종류·대략적인 지역 같은 이용 기록이 Google에 전달되며, 이름·연락처는 받지 않습니다. 자세한 내용은 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google의 데이터 이용 안내</a>를 확인하세요.</p>
 </footer>
 '''
 
@@ -359,7 +359,7 @@ def fmt_date(s):
 
 
 def faq_details(f, link=True):
-    more = f'<p><a class="more" href="/qa/{f["slug"]}.html">같은 질문 단독 페이지 →</a></p>' if link else ''
+    more = f'<p><a class="more" href="/qa/{f["slug"]}.html" aria-label="같은 질문 단독 페이지: {e(f["q"])}">같은 질문 단독 페이지 →</a></p>' if link else ''
     return (f'<details class="qa" id="{f["slug"]}"><summary>{e(f["q"])}</summary>'
             f'<div class="ans"><p>{e(f["a"])}</p>{more}</div></details>\n')
 
@@ -548,8 +548,8 @@ def build_news_index(d):
     n = d.news
     if n:
         cats = [c for c in d.home['newsCategories'] if any(x['category'] == c for x in n)]
-        chips = '<button type="button" class="chip on" data-cat="">전체</button>' + ''.join(
-            f'<button type="button" class="chip" data-cat="{e(c)}">{e(c)}</button>' for c in cats)
+        chips = '<button type="button" class="chip on" aria-pressed="true" data-cat="">전체</button>' + ''.join(
+            f'<button type="button" class="chip" aria-pressed="false" data-cat="{e(c)}">{e(c)}</button>' for c in cats)
         cards = ''.join(
             f'<article class="ncard" data-cat="{e(x["category"])}"><a href="/news/{x["date"]}-{x["slug"]}.html">'
             + (f'<img src="{e(x["photos"][0])}" alt="" loading="lazy">' if x['photos'] else '')

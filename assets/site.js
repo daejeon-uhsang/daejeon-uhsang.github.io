@@ -10,7 +10,7 @@
     if(/[?&]staff=0/.test(location.search))localStorage.removeItem('uh_staff');
     staff=localStorage.getItem('uh_staff')==='1'||location.hostname!=='daejeon-uhsang.github.io';
   }catch(e){}
-  gtag('config','G-5HZ7QFKDK9',staff?{traffic_type:'internal',page_location:location.href}:{page_location:location.href});
+  gtag('config','G-5HZ7QFKDK9',staff?{traffic_type:'internal',page_location:location.origin+location.pathname}:{page_location:location.origin+location.pathname});
 
   function ev(n,p){try{gtag('event',n,p||{});}catch(e){}}
   document.addEventListener('click',function(e){
@@ -58,7 +58,7 @@
   function chips(){
     var bs=document.querySelectorAll('button.chip[data-cat]');if(!bs.length)return;
     bs.forEach(function(b){b.addEventListener('click',function(){
-      bs.forEach(function(x){x.classList.toggle('on',x===b);});
+      bs.forEach(function(x){x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b?'true':'false');});
       var c=b.getAttribute('data-cat');
       document.querySelectorAll('.ncard').forEach(function(n){n.hidden=!!c&&n.getAttribute('data-cat')!==c;});
     });});
