@@ -69,7 +69,9 @@ class Static(unittest.TestCase):
         # 본문 첫 문단이 h1 다음 첫 <p>
         self.assertLess(t.index('<h1>'), t.index('class="intro"'))
         # 본문 첫 문단(h1 뒤 첫 <p>)이 소개 문단
-        self.assertTrue(re.search(r'</h1>.*?<p class="intro">', t, re.S) and '<p class="badge"' in t[t.index('class="intro"'):])
+        # 읽기 순서=화면 순서: h1 → 영업 상태 → 예약·전화·길찾기 → 소개 문단
+        order = [t.index(x) for x in ('<h1>', 'id="badge"', 'btn primary', 'class="intro"')]
+        self.assertEqual(order, sorted(order))
         # '맛집'은 허용 문구 1종 밖에서 0건, 문구 자체도 대문 1회
         for p in PAGES:
             tx = p.read_text(encoding='utf-8')
@@ -406,6 +408,10 @@ class Browser(unittest.TestCase):
                   padR:c.right-t.right,padL:t.left-c.left,resTop:g('.btn.primary').top,sw:document.documentElement.scrollWidth}}''')
         self.assertLessEqual(r['row'], r['bar'], f'360x640 첫 화면에서 버튼이 하단 바에 가림 {r}')
         self.assertLessEqual(r['res'], r['bar'])
+        pg.evaluate('document.fonts.ready')
+        for sel in ('.btn.primary', '.btn-row .btn:nth-child(1)', '.btn-row .btn:nth-child(2)', '#badge'):
+            b = pg.evaluate(f'''()=>{{const r=document.querySelector('{sel}').getBoundingClientRect();return [r.left,r.right,r.top,r.bottom,r.width,r.height]}}''')
+            self.assertTrue(b[0] >= 0 and b[1] <= 360 and b[4] > 100 and b[3] <= r['bar'], f'{sel} 첫 화면에서 잘림/가림 {b}')
         self.assertGreaterEqual(r['padR'], 8, f'전화번호가 오른쪽 가장자리에 붙음 {r}')
         self.assertGreaterEqual(r['padL'], 8)
         self.assertLessEqual(r['sw'], 360)

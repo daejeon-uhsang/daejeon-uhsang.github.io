@@ -438,13 +438,13 @@ def build_home(d):
 <div class="wrap home-grid">
 <section class="info" aria-labelledby="h-hours">
 <h2 id="h-hours" class="vh">영업시간과 예약</h2>
-<p class="intro">{e(intro(d))}</p>
 <div class="status"><p class="badge" id="badge"></p>
 <p class="hours">영업시간 {e(d.hours_short)}</p>
 <p class="closed">{e(h['closedNote'])}</p></div>
 <a class="btn primary" href="{e(s['bookingUrl'])}" data-ev="reserve_click" rel="noopener">네이버 예약하기</a>
 <div class="btn-row"><a class="btn" href="{e(d.call)}" data-ev="call_click">전화 걸기</a><a class="btn" href="{e(d.directions)}" data-ev="map_click" rel="noopener">길찾기</a></div>
 <p class="notice">{e(h['mungtigiNotice'])}</p>
+<p class="intro">{e(intro(d))}</p>
 </section>
 <section class="combo" aria-labelledby="h-combo">
 <h2 id="h-combo">이런 조합으로 많이 드세요</h2>
