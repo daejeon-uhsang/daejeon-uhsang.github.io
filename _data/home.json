@@ -4,6 +4,11 @@
   "closedNoteSource": "사장님 확인 2026-12-14 (결정 d20261214-17)",
   "mungtigiNotice": "한우뭉티기는 목·금에 준비해 드리며, 하루 전까지 예약해 주세요.",
   "mungtigiNoticeSource": "d20261214-33 사장님 확정(12/14 '목금 하루전날 예약', '모든채널 통일'): 목·금 제공, 하루 전까지 예약. 이전 토요일 관련 예외 문구(d20261214-23)는 폐기",
+  "mungtigiButtonSub": "목·금 제공",
+  "mungtigiQaSlugs": [
+    "mungtigi-reservation"
+  ],
+  "_예약버튼설명": "12/14 d20261214-35 예약 A안: 대문 예약 버튼 2개(일반·뭉티기, 주소는 메뉴 저장소 store.json bookingItems). 뭉티기 버튼 밑줄 글은 좁은 폰에서 한 줄이 되게 짧게, 하루 전 예약은 바로 아래 mungtigiNotice가 안내.",
   "pairCards": [
     {
       "kind": "combo",
@@ -64,6 +69,14 @@
     ],
     "예약은 어떻게 하나요?": [
       "reservation",
+      "예약·단체"
+    ],
+    "네이버 예약에 예약금이 있나요? 예약하면 바로 확정되나요?": [
+      "booking-deposit",
+      "예약·단체"
+    ],
+    "예약을 취소하면 환불되나요?": [
+      "booking-cancel",
       "예약·단체"
     ],
     "배달이나 포장이 되나요?": [

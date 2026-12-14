@@ -46,6 +46,12 @@ h3{font-size:18px;margin-bottom:6px}
 .btn-row .btn{flex:1}
 .notice{border-bottom:3px solid var(--gold);display:inline;font-size:16px;font-weight:500;padding-bottom:1px}
 .info .btn.primary{margin:0}
+/* 12/14 d20261214-35 예약 A안: 일반·뭉티기 두 버튼을 한 줄에(첫 화면 높이 그대로) */
+.book-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.book-row .btn{min-height:56px;padding:6px 8px;line-height:1.25;word-break:keep-all}
+.btn.book-m{flex-direction:column;background:var(--paper)}
+.btn.book-m span{display:block;font-size:16px;font-weight:500;color:var(--crimson)}
+.group-note{font-size:16px;color:var(--ink);margin-top:8px}
 /* 카드·섹션 */
 .combo{margin-top:24px}
 .card{border:1px solid var(--line);border-left:5px solid var(--crimson);background:var(--paper2);padding:12px 14px;margin-bottom:12px}

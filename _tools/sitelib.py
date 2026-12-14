@@ -163,6 +163,20 @@ class Data:
         for cid in ('f101', 'f102b', 'f201', 'f201b', 'f402', 'f110'):
             if cid not in self.items:
                 die(f'menu.json 에 {cid} 없음')
+        # 12/14 d20261214-35 예약 A안: 상품별 네이버 예약(손님용 m.booking 주소만, 파트너센터 주소 금지)
+        if s['bookingUrl'] != 'https://m.booking.naver.com/booking/6/bizes/1058283':
+            die('store.json bookingUrl 은 손님용 업체 예약 주소(m.booking …/bizes/1058283)만 허용(파트너센터 주소 금지)')
+        bi = s.get('bookingItems') or []
+        if [x.get('id') for x in bi] != ['6066436', '8239817']:
+            die('store.json bookingItems 는 일반(6066436)·뭉티기(8239817) 순서 2개')
+        for x in bi:
+            if not re.fullmatch(r'https://m\.booking\.naver\.com/booking/6/bizes/1058283/items/' + x['id'], x.get('url', '')):
+                die(f'store.json bookingItems 주소 오류 {x.get("url")}')
+            if not all(x.get(k) for k in ('naverName', 'label', 'sub')):
+                die('store.json bookingItems naverName·label·sub 필요')
+        self.book_general, self.book_mungtigi = bi
+        if not s.get('bookingGroupNote'):
+            die('store.json bookingGroupNote 없음')
         self.addr = f'{s["address"]["addressRegion"]} {s["address"]["addressLocality"]} {s["address"]["streetAddress"]}'
         self.hours_label = ' · '.join(h['label'] for h in s['hours'])
         st = ' '.join(s['hours'][0]['label'].split())
@@ -368,11 +382,12 @@ def restaurant_ld(d):
         'servesCuisine': s['servesCuisine'], 'priceRange': s['priceRange'],
         'acceptsReservations': s['acceptsReservations'],
         'hasMenu': BASE + '/menu/', 'hasMap': d.sns['google'], 'sameAs': s['sameAs'],
-        'potentialAction': {'@type': 'ReserveAction', 'name': '네이버 예약',
-                            'target': {'@type': 'EntryPoint', 'urlTemplate': s['bookingUrl'], 'inLanguage': 'ko',
-                                       'actionPlatform': ['http://schema.org/DesktopWebPlatform',
-                                                          'http://schema.org/MobileWebPlatform']},
-                            'result': {'@type': 'Reservation', 'name': '대전어상 예약'}},
+        'potentialAction': [{'@type': 'ReserveAction', 'name': b['naverName'],
+                             'target': {'@type': 'EntryPoint', 'urlTemplate': b['url'], 'inLanguage': 'ko',
+                                        'actionPlatform': ['http://schema.org/DesktopWebPlatform',
+                                                           'http://schema.org/MobileWebPlatform']},
+                             'result': {'@type': 'FoodEstablishmentReservation', 'name': b['naverName']}}
+                            for b in (d.book_general, d.book_mungtigi)],
     }
 
 
@@ -474,9 +489,10 @@ def build_home(d):
 <div class="status"><p class="badge" id="badge"></p>
 <p class="hours">영업시간 {e(d.hours_short)}</p>
 <p class="closed">{e(h['closedNote'])}</p></div>
-<a class="btn primary" href="{e(s['bookingUrl'])}" data-ev="reserve_click" rel="noopener">네이버 예약하기</a>
+<div class="book-row" role="group" aria-label="네이버 예약 바로가기"><a class="btn primary" href="{e(d.book_general['url'])}" data-ev="reserve_click" data-book="general" rel="noopener">네이버 {e(d.book_general['label'])}</a><a class="btn book-m" href="{e(d.book_mungtigi['url'])}" data-ev="reserve_click" data-book="mungtigi" rel="noopener">{e(d.book_mungtigi['label'])}<span>{e(h['mungtigiButtonSub'])}</span></a></div>
 <div class="btn-row"><a class="btn" href="{e(d.call)}" data-ev="call_click">전화 걸기</a><a class="btn" href="{e(d.directions)}" data-ev="map_click" rel="noopener">길찾기</a></div>
 <p class="notice">{e(h['mungtigiNotice'])}</p>
+<p class="group-note">{e(s['bookingGroupNote'])}</p>
 <p class="intro">{e(intro(d))}</p>
 </section>
 <section class="combo" aria-labelledby="h-combo">
@@ -531,11 +547,14 @@ def build_qa_one(d, f, i):
     if next_:
         pn += f'<a href="/qa/{next_["slug"]}.html">{e(next_["q"])} →</a>'
     news_link = '<a href="/news/">소식 보기</a>' if d.news else ''
+    m = f['slug'] in d.home['mungtigiQaSlugs']
+    bk, bk_key = (d.book_mungtigi, 'mungtigi') if m else (d.book_general, 'general')
+    bk_label = f"{bk['label']}하기" if m else '네이버 예약하기'
     body = f'''<div class="wrap narrow">
 <p class="crumb"><a href="/qa/">← 자주 묻는 질문</a></p>
 <h1>{e(f['q'])}</h1>
 <p class="answer">{e(f['a'])}</p>
-<div class="btn-row"><a class="btn primary" href="{e(d.store['bookingUrl'])}" data-ev="reserve_click" rel="noopener">네이버 예약하기</a><a class="btn" href="{e(d.call)}" data-ev="call_click">전화 걸기</a></div>
+<div class="btn-row"><a class="btn primary" href="{e(bk['url'])}" data-ev="reserve_click" data-book="{bk_key}" rel="noopener">{e(bk_label)}</a><a class="btn" href="{e(d.call)}" data-ev="call_click">전화 걸기</a></div>
 <p class="rel"><a href="/menu/">메뉴판에서 가격 보기</a>{news_link}<a href="/qa/">질문 전체 보기</a></p>
 <nav class="prevnext" aria-label="이전 다음 질문">{pn}</nav>
 </div>
@@ -711,7 +730,8 @@ def llms(d):
     L = [f'# {s["name"]} ({s["alternateName"]})', '', f'> {s["description"]}', '',
          f'- 주소: {d.addr}', f'- 전화: {s["telephoneDisplay"]}', f'- 영업시간: {", ".join(h["label"] for h in s["hours"])} ({d.home["closedNote"]})']
     L += [f'- {x}' for x in s['notes']]
-    L += ['- 예약: 네이버 예약 ' + s['bookingUrl'], f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/ (전체 메뉴·가격: {BASE}/menu/llms.txt, 한 파일 전문: {BASE}/llms-full.txt)', '']
+    L += ['- 예약: 네이버 예약 ' + s['bookingUrl']] + [f'  - {b["naverName"]}({b["sub"]}): {b["url"]}' for b in (d.book_general, d.book_mungtigi)] + [f'  - {s["bookingGroupNote"]}']
+    L += [f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/ (전체 메뉴·가격: {BASE}/menu/llms.txt, 한 파일 전문: {BASE}/llms-full.txt)', '']
     L += ['## 링크'] + [f'- {u}' for u in s['sameAs']] + ['']
     if d.news:
         L += ['## 최근 소식'] + [f'- [{n["date"]} {n["title"]}]({BASE}/news/{n["date"]}-{n["slug"]}.html)' for n in d.news[:10]] + ['']
@@ -746,7 +766,9 @@ def llms_full(d):
          '## 가게 정보', f'- 주소: {d.addr}', f'- 전화: {s["telephoneDisplay"]}',
          f'- 영업시간: {", ".join(x["label"] for x in s["hours"])} ({h["closedNote"]})']
     L += [f'- {x}' for x in s['notes']]
-    L += [f'- 위치: {s["localNote"]}', f'- 예약: 네이버 예약 {s["bookingUrl"]}', f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/',
+    L += [f'- 위치: {s["localNote"]}', f'- 예약: 네이버 예약 {s["bookingUrl"]}']
+    L += [f'  - {b["naverName"]}({b["sub"]}): {b["url"]}' for b in (d.book_general, d.book_mungtigi)] + [f'  - {s["bookingGroupNote"]}']
+    L += [f'- 홈페이지: {BASE}/', f'- 메뉴판: {BASE}/menu/',
           f'- 요약판: {BASE}/llms.txt', '']
     L += ['## 링크'] + [f'- {u}' for u in s['sameAs']] + ['']
     L += ['## 전체 메뉴와 가격', f'기준일 {d.today}, 가격 단위 원. 단종·판매 중지 메뉴는 넣지 않았습니다.']

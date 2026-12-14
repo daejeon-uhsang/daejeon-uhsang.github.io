@@ -132,6 +132,27 @@ class Static(unittest.TestCase):
             self.assertIn('tel:' + D.store['telephone'], t, p.name)
             self.assertIn('rel="canonical"', t, p.name)
 
+    def test_booking_buttons_a(self):
+        """12/14 d20261214-35: 대문 상품별 예약 버튼, 파트너센터 주소 0건, 예약금·취소 답은 '네이버 예약 화면 안내' 기준."""
+        home = (ROOT / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('href="https://m.booking.naver.com/booking/6/bizes/1058283/items/6066436"', home)
+        self.assertIn('href="https://m.booking.naver.com/booking/6/bizes/1058283/items/8239817"', home)
+        self.assertIn('목·금 제공', home)
+        self.assertIn('13명 이상은 전화 0507-1382-0414', home)
+        mq = (ROOT / 'qa/mungtigi-reservation.html').read_text(encoding='utf-8')
+        self.assertIn('items/8239817" data-ev="reserve_click" data-book="mungtigi"', mq)
+        for p in PAGES:
+            t = p.read_text(encoding='utf-8')
+            self.assertNotIn('partner.booking.naver.com', t, p.name)
+            for u in re.findall(r'https://[a-z.]*booking\.naver\.com/[^"\s<]*', t):  # 손님용 업체·두 상품 주소만
+                self.assertRegex(u, r'^https://m\.booking\.naver\.com/booking/6/bizes/1058283(/items/(6066436|8239817))?$', p.name)
+        dep = (ROOT / 'qa/booking-deposit.html').read_text(encoding='utf-8')
+        self.assertIn('네이버 예약 화면에 나오는 안내를 따릅니다', dep)
+        can = (ROOT / 'qa/booking-cancel.html').read_text(encoding='utf-8')
+        self.assertIn('네이버 예약 화면(예약·결제 단계와 예약 내역)에 나오는 안내를 따릅니다', can)
+        for t in (dep, can):
+            self.assertFalse(re.search(r'\d+\s*%|\d+일 전|\d+시간 전', re.sub(r'<script.*?</script>|<style.*?</style>', '', t, flags=re.S)), '지어낸 환불 비율·기한 문구')
+
     def test_jsonld_parses(self):
         kinds = {}
         for p in PAGES:
@@ -140,13 +161,19 @@ class Static(unittest.TestCase):
                 j = json.loads(m)
                 kinds.setdefault(str(j['@type']), []).append(p.name)
         self.assertIn("['Restaurant', 'BarOrPub']", kinds)
-        self.assertEqual(len(kinds['FAQPage']), 1 + 20)
+        self.assertEqual(len(kinds['FAQPage']), 1 + 22)
         home = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'index.html').read_text(), re.S)[0])
-        self.assertEqual(home['potentialAction']['@type'], 'ReserveAction')
+        # 12/14 d20261214-35 예약 A안: 상품별 ReserveAction 2개(일반·뭉티기), 손님용 m.booking 주소만
+        pa = home['potentialAction']
+        self.assertEqual([a['@type'] for a in pa], ['ReserveAction', 'ReserveAction'])
+        self.assertEqual([a['target']['urlTemplate'] for a in pa],
+                         ['https://m.booking.naver.com/booking/6/bizes/1058283/items/6066436',
+                          'https://m.booking.naver.com/booking/6/bizes/1058283/items/8239817'])
+        self.assertEqual([a['name'] for a in pa], ['대전어상 예약', '한우뭉티기 예약 (목, 금)'])
         self.assertEqual(home['telephone'], D.store['telephone'])
         self.assertEqual(len(home['openingHoursSpecification']), 2)
         q = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'qa/index.html').read_text(), re.S)[0])
-        self.assertEqual(len(q['mainEntity']), 20)
+        self.assertEqual(len(q['mainEntity']), 22)
         vis = re.sub(r'<script.*?</script>', '', (ROOT / 'qa/index.html').read_text(), flags=re.S)
         self.assertFalse(re.search(r'\{[^{}]+\}', vis), '가격 치환 안 된 {…}')
 
@@ -180,7 +207,7 @@ class Static(unittest.TestCase):
         self.assertIn('/sitemap-root.xml', t)
         self.assertIn('/menu/sitemap.xml', t)
         root = (ROOT / 'sitemap-root.xml').read_text()
-        self.assertEqual(root.count('<url>'), 3 + 20 + (1 + len(D.news) if D.news else 0))  # 대문+Q&A 목록+안내글 목록+20 (+소식 목록·소식, 0건이면 /news/ 제외)
+        self.assertEqual(root.count('<url>'), 3 + 22 + (1 + len(D.news) if D.news else 0))  # 대문+Q&A 목록+안내글 목록+22 (+소식 목록·소식, 0건이면 /news/ 제외)
 
     def test_css_rules(self):
         tk = tokens()
@@ -609,7 +636,7 @@ class Browser(unittest.TestCase):
         d = pg.locator('details.qa').first
         d.locator('summary').click()
         self.assertTrue(pg.evaluate("document.querySelector('details.qa').open"))
-        self.assertEqual(pg.locator('details.qa').count(), 20)
+        self.assertEqual(pg.locator('details.qa').count(), 22)
         pg.goto(self.base + '/')
         self.assertEqual(pg.evaluate("document.querySelectorAll('h1').length"), 1)
         self.assertEqual(pg.locator('.bottombar').is_visible(), True)
