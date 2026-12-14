@@ -51,7 +51,7 @@ class Static(unittest.TestCase):
         for h in D.store['hours']:
             self.assertIn(h['label'], t)  # 스크립트 없이도 보이는 영업시간 글자
         self.assertIn('정기 휴무 없음', t)
-        self.assertIn('최소 하루 전', t)
+        self.assertIn('목·금에 준비해 드리며, 하루 전까지 예약해 주세요', t)
         if D.news:  # 소식이 있으면 '최근 소식' 칸, 0건이면 칸 숨김
             self.assertIn('id="recent-news"', t)
         else:
@@ -110,9 +110,17 @@ class Static(unittest.TestCase):
             self.assertNotIn('한우 1++ 육회와 육사시미', tx, p.name)
             self.assertNotIn('한우 1++ 육사시미', tx.replace('한우 암소 1++ 육사시미', ''), p.name)
         self.assertIn('한우 암소 1++ 육사시미', (ROOT / 'qa/yukhoe-yuksasimi-cut.html').read_text(encoding='utf-8'))
-        self.assertIn('(토요일 제외)', (ROOT / 'qa/mungtigi-reservation.html').read_text(encoding='utf-8'))
-        self.assertIn('최소 하루 전까지 예약해 주세요(토요일 제외)', (ROOT / 'index.html').read_text(encoding='utf-8'))
-        self.assertIn('최소 하루 전 예약, 토요일 제외', (ROOT / 'llms.txt').read_text(encoding='utf-8'))
+        self.assertIn('목·금에 준비해 드리며, 하루 전까지 예약해 주세요', (ROOT / 'qa/mungtigi-reservation.html').read_text(encoding='utf-8'))
+        self.assertIn('목·금에 준비해 드리며, 하루 전까지 예약해 주세요', (ROOT / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn('목·금 제공, 하루 전까지 예약', (ROOT / 'llms.txt').read_text(encoding='utf-8'))
+        for slug in ('year-end-party-4', 'date', 'after-work-dinner', 'last-order'):  # d20261214-33 새 4문항
+            self.assertTrue((ROOT / f'qa/{slug}.html').exists(), slug)
+        self.assertIn('마지막 주문은 월요일부터 토요일 새벽 1시, 일요일 밤 11시입니다.', (ROOT / 'qa/last-order.html').read_text(encoding='utf-8'))
+        for p in [ROOT / 'index.html', ROOT / 'llms.txt', ROOT / 'llms-full.txt', *ROOT.glob('qa/*.html'), *ROOT.glob('news/*.html'), *ROOT.glob('guide/*.html')]:
+            if p.exists():
+                tx = p.read_text(encoding='utf-8')
+                self.assertNotIn('토요일 ' + '제외', tx, p.name)
+                self.assertNotIn('60' + '여', tx, p.name)
 
     def test_every_page_shell(self):
         for p in PAGES:
@@ -132,13 +140,13 @@ class Static(unittest.TestCase):
                 j = json.loads(m)
                 kinds.setdefault(str(j['@type']), []).append(p.name)
         self.assertIn("['Restaurant', 'BarOrPub']", kinds)
-        self.assertEqual(len(kinds['FAQPage']), 1 + 16)
+        self.assertEqual(len(kinds['FAQPage']), 1 + 20)
         home = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'index.html').read_text(), re.S)[0])
         self.assertEqual(home['potentialAction']['@type'], 'ReserveAction')
         self.assertEqual(home['telephone'], D.store['telephone'])
         self.assertEqual(len(home['openingHoursSpecification']), 2)
         q = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'qa/index.html').read_text(), re.S)[0])
-        self.assertEqual(len(q['mainEntity']), 16)
+        self.assertEqual(len(q['mainEntity']), 20)
         vis = re.sub(r'<script.*?</script>', '', (ROOT / 'qa/index.html').read_text(), flags=re.S)
         self.assertFalse(re.search(r'\{[^{}]+\}', vis), '가격 치환 안 된 {…}')
 
@@ -172,7 +180,7 @@ class Static(unittest.TestCase):
         self.assertIn('/sitemap-root.xml', t)
         self.assertIn('/menu/sitemap.xml', t)
         root = (ROOT / 'sitemap-root.xml').read_text()
-        self.assertEqual(root.count('<url>'), 3 + 16 + (1 + len(D.news) if D.news else 0))  # 대문+Q&A 목록+안내글 목록+16 (+소식 목록·소식, 0건이면 /news/ 제외)
+        self.assertEqual(root.count('<url>'), 3 + 20 + (1 + len(D.news) if D.news else 0))  # 대문+Q&A 목록+안내글 목록+20 (+소식 목록·소식, 0건이면 /news/ 제외)
 
     def test_css_rules(self):
         tk = tokens()
@@ -312,7 +320,7 @@ class NewsBuild(unittest.TestCase):
         cls.photo = cls.tmp / 'p.jpg'
         Image.new('RGB', (2000, 1200), (120, 20, 20)).save(cls.photo)
         cls.good = {'slug': 'mungtigi', 'date': '2026-12-12', 'category': '뭉티기 입고', 'title': '뭉티기 입고 안내 12/13 토 예약',
-                    'body': '12월 13일 토요일 뭉티기가 들어옵니다.\n\n한우뭉티기 중 {한우뭉티기}원, 최소 하루 전 예약입니다.',
+                    'body': '12월 18일 목요일 뭉티기가 들어옵니다.\n\n한우뭉티기 중 {한우뭉티기}원, 목·금 제공, 하루 전까지 예약입니다.',
                     'photos': [str(cls.photo)], 'instagram_url': 'https://www.instagram.com/p/TEST/', 'menu_ids': ['f110'], 'decision': 'TEST-0001'}
 
     @classmethod
@@ -601,7 +609,7 @@ class Browser(unittest.TestCase):
         d = pg.locator('details.qa').first
         d.locator('summary').click()
         self.assertTrue(pg.evaluate("document.querySelector('details.qa').open"))
-        self.assertEqual(pg.locator('details.qa').count(), 16)
+        self.assertEqual(pg.locator('details.qa').count(), 20)
         pg.goto(self.base + '/')
         self.assertEqual(pg.evaluate("document.querySelectorAll('h1').length"), 1)
         self.assertEqual(pg.locator('.bottombar').is_visible(), True)
