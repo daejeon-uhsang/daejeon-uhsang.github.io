@@ -64,17 +64,37 @@ class Static(unittest.TestCase):
             self.assertIn('술집', txt, where)
         for term in ('신대방역 술집', '2차', '송년회'):
             self.assertIn(term, desc)
-        for term in ('신대방역 술집', '신대방역 2번 출구에서 걸어서 9분', '관악구', '송년회', '2차', '신대방역 맛집을 찾는 분께'):
+        for term in ('신대방역 술집', '신대방역 2번 출구에서 걸어서 9분', '관악구', '송년회', '2차'):
             self.assertIn(term, first_p)
         # 본문 첫 문단이 h1 다음 첫 <p>
         self.assertLess(t.index('<h1>'), t.index('class="intro"'))
+        # 본문 첫 문단(h1 뒤 첫 <p>)이 소개 문단
+        self.assertTrue(re.search(r'</h1>.*?<p class="intro">', t, re.S) and '<p class="badge"' in t[t.index('class="intro"'):])
         # '맛집'은 허용 문구 1종 밖에서 0건, 문구 자체도 대문 1회
         for p in PAGES:
             tx = p.read_text(encoding='utf-8')
             for ph in D.home['allowedPhrases']:
                 tx = tx.replace(ph, '')
             self.assertNotIn('맛집', tx, p.name)
-        self.assertEqual(t.count('맛집'), 1)
+        self.assertEqual(D.home['allowedPhrases'], [])
+
+    def test_facts_corrected(self):
+        for p in PAGES + [ROOT / 'llms.txt']:
+            t = p.read_text(encoding='utf-8')
+            self.assertNotIn('구로디지털단지역에서 도보 15분', t, p.name)
+            self.assertNotIn('구로디지털단지역에서도 걸어서 15분', t, p.name)
+            self.assertNotIn('구로디지털단지역에서 걸어서 15분', t, p.name)
+        t = (ROOT / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('순대볶음 주문 10건 중 약 3건에 파스타 면사리가 함께 나갔습니다(2025-12-14~2026-12-13, 889건 중 248건).', t)
+        self.assertIn('해물전·부추전(통새우오징어부추전) 주문 2건 중 1건 가까이 전통주를 함께 드셨습니다(같은 기간 243건 중 117건).', t)
+        self.assertIn('미나리 조개 어묵탕 주문 2건 중 1건 가까이 전통주를 함께 드셨습니다(같은 기간 162건 중 77건).', t)
+        self.assertIn('전통주는 메뉴판에서 고르세요(샘플러 3종 18,000원부터).', t)
+        self.assertNotIn('전통주 한 잔', t)
+        self.assertNotIn('세 건 중 한 건꼴', t)
+        for w in ('때문에', '덕분에', '늘었', '높였'):
+            self.assertNotIn(w, t)  # 인과 표현 금지
+        self.assertIn('Google Fonts', t)
+        self.assertIn('지나친 음주는 건강을 해칩니다', t)
 
     def test_every_page_shell(self):
         for p in PAGES:
@@ -283,6 +303,8 @@ class NewsBuild(unittest.TestCase):
         self.assertIn('2026-12-12-mungtigi.html', (self.site / 'sitemap-root.xml').read_text())
         self.assertIn('2026-12-12 뭉티기' if False else '뭉티기 입고 안내', (self.site / 'llms.txt').read_text())
         self.assertNotIn('noindex', (self.site / 'news/index.html').read_text())
+        self.assertIn('<loc>https://daejeon-uhsang.github.io/news/</loc>', (self.site / 'sitemap-root.xml').read_text())
+        self.assertIn('<loc>https://daejeon-uhsang.github.io/news/2026-12-12-mungtigi.html</loc>', (self.site / 'sitemap-root.xml').read_text())
         r = subprocess.run([sys.executable, str(self.site / '_tools' / 'news_build.py'), '--remove', 'news:2026-12-12-mungtigi', '--today', '2026-12-14'], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse((self.site / 'news/2026-12-12-mungtigi.html').exists())
@@ -373,6 +395,20 @@ class Browser(unittest.TestCase):
         for k in ('badge', 'res', 'call', 'map'):
             self.assertLessEqual(r[k], r['bar'], f'{k} 이(가) 첫 화면(667px)에서 하단 바에 가려짐/아래 {r}')
         self.assertTrue(pg.inner_text('#badge').startswith('●'))
+        pg.context.close()
+
+    def test_first_screen_360x640(self):
+        pg = self.page(360, 640)
+        pg.goto(self.base + '/')
+        r = pg.evaluate('''()=>{const g=s=>document.querySelector(s).getBoundingClientRect();
+          const call=document.querySelector('.b-call');const rg=document.createRange();rg.selectNodeContents(call);const t=rg.getBoundingClientRect();const c=call.getBoundingClientRect();
+          return {badge:g('#badge').bottom,res:g('.btn.primary').bottom,row:g('.btn-row').bottom,bar:g('.bottombar').top,
+                  padR:c.right-t.right,padL:t.left-c.left,resTop:g('.btn.primary').top,sw:document.documentElement.scrollWidth}}''')
+        self.assertLessEqual(r['row'], r['bar'], f'360x640 첫 화면에서 버튼이 하단 바에 가림 {r}')
+        self.assertLessEqual(r['res'], r['bar'])
+        self.assertGreaterEqual(r['padR'], 8, f'전화번호가 오른쪽 가장자리에 붙음 {r}')
+        self.assertGreaterEqual(r['padL'], 8)
+        self.assertLessEqual(r['sw'], 360)
         pg.context.close()
 
     def test_forced_dark_stays_light(self):

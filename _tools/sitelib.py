@@ -92,7 +92,12 @@ class Data:
                 self.prices[it['name']] = pt
                 self.prices['병:' + it['name']] = it.get('priceBottle') or ''
                 self.prices['잔:' + it['name']] = it.get('priceGlass') or ''
+        self._apply_fixes()
         self._check_store()
+        sm = [int(re.sub(r'\D', '', it['priceBottle'] or it['priceGlass'])) for it in self.items.values() if it['name'].startswith('전통주 샘플러')]
+        if not sm:
+            die('menu.json 에 전통주 샘플러가 없음')
+        self.sampler_min = f'{min(sm):,}'
         self.faq = self._faq()
         self.news = self._news()
         self.guides = self._guides()
@@ -107,6 +112,14 @@ class Data:
                 die(f'{src}: 메뉴 "{m.group(1)}" 가격을 menu.json에서 찾지 못했습니다')
             return self.prices[m.group(1)]
         return re.sub(r'\{([^{}]+)\}', one, text)
+
+    def _apply_fixes(self):
+        """원본(store·faq)에 아직 남은 사실 오류를 루트 사이트에서만 먼저 바로잡는다. 원본이 고쳐지면 자연히 아무 일도 하지 않는다."""
+        for fx in self.home.get('textFixes', []):
+            for obj in [self.store] + self.faq_raw:
+                for k, v in list(obj.items()):
+                    if isinstance(v, str) and fx['old'] in v:
+                        obj[k] = v.replace(fx['old'], fx['new'])
 
     def _check_store(self):
         s = self.store
@@ -302,7 +315,7 @@ def footer(d):
 <b>배경 그림 출처</b><br>
 국립고궁박물관·국립중앙박물관 소장 작품 이미지를 두 기관 누리집(e뮤지엄)에서 공공누리 제1유형(출처표시)으로 개방된 저작물로 이용했습니다. 작품별 상세 출처는 메뉴판 맨 아래에 있습니다.
 </div>
-<p class="small">방문 통계를 위해 Google Analytics(쿠키 사용)를 씁니다. 방문한 페이지·기기 종류·대략적인 지역 같은 이용 기록이 Google에 전달되며, 이름·연락처는 받지 않습니다. 자세한 내용은 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google의 데이터 이용 안내</a>를 확인하세요.</p>
+<p class="small">방문 통계를 위해 Google Analytics(쿠키 사용)를 씁니다. 방문한 페이지·기기 종류·대략적인 지역 같은 이용 기록이 Google에 전달되며, 이름·연락처는 받지 않습니다. 글꼴(Google Fonts)도 Google 서버에서 불러오므로 접속 정보(IP 주소 등)가 Google에 전달될 수 있습니다. 자세한 내용은 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google의 데이터 이용 안내</a>를 확인하세요.</p>
 </footer>
 '''
 
@@ -377,7 +390,7 @@ def intro(d):
     a = s['address']
     if '걸어서 9분' not in s['localNote'] or not any('최대 20명' in x for x in s['notes']):
         die('store.json 과 대문 첫 문단(도보 9분·최대 20명)이 어긋남')
-    return (f'신대방역 술집·2차·송년회 장소, 신대방역 맛집을 찾는 분께 안내합니다. 대전어상은 신대방역 2번 출구에서 걸어서 9분, '
+    return (f'신대방역 술집·2차·송년회 장소를 찾는 분께 안내합니다. 대전어상은 신대방역 2번 출구에서 걸어서 9분, '
             f'{a["addressLocality"]} {a["streetAddress"]}에 있는 전통주 한식주점입니다. '
             f'{d.hours_short}으로 새벽까지 열고, 단체는 최대 20명까지 앉으실 수 있습니다.')
 
@@ -396,16 +409,19 @@ def build_home(d):
             if not d.price_text(d.items[i]):
                 die(f'menu.json {i} 가격이 비어 있음')
         nm = lambda i: d.items[i]['name'].lstrip('↳ ').strip()
-        title = ' + '.join(nm(i) for i in c['ids'][:2]) if c['kind'] == 'combo' else f'{nm(c["ids"][0])} · {nm(c["ids"][1])} + {c["suffix"]}'
+        title = ' + '.join(nm(i) for i in c['ids']) if c['kind'] == 'combo' else ' · '.join(nm(i) for i in c['ids'])
         prices = ' · '.join(f'{e(d.items[i]["name"])} {e(d.price_text(d.items[i]))}원' for i in c['ids'])
+        lines = list(c['lines'])
         if c['kind'] == 'combo':
             sec = [x for x in d.menu['sections'] if x.get('combo') and set(c['ids']) <= {i['id'] for i in x['items']}]
             if not sec:
                 die('menu.json 에서 조합 문구(combo)를 찾지 못함')
-            line = sec[0]['combo']['text'] + ' ' + sec[0]['combo'].get('cond', '')
+            if sec[0]['combo'].get('cond'):
+                lines.append(sec[0]['combo']['cond'] + '.')
         else:
-            line = c['line']
-        cards += f'<article class="card"><h3>{e(title)}</h3><p>{e(oneline(line))}</p><p class="price">{prices}</p></article>\n'
+            lines.append(f'전통주는 메뉴판에서 고르세요(샘플러 3종 {d.sampler_min}원부터).')
+        ps = ''.join(f'<p>{e(oneline(x))}</p>' for x in lines)
+        cards += f'<article class="card"><h3>{e(title)}</h3>{ps}<p class="price">{prices}</p></article>\n'
     faq_by = {f['slug']: f for f in d.faq}
     home_faq = ''.join(faq_details(faq_by[sl]) for sl in h['homeFaqSlugs'])
     guides = ''.join(f'<li><a href="/guide/{e(g["slug"])}.html">{e(g["title"])}</a></li>' for g in d.guides[:3])
@@ -417,12 +433,12 @@ def build_home(d):
         news_html = f'<section class="sec" id="recent-news" aria-labelledby="h-news"><h2 id="h-news">최근 소식</h2><ul class="newslist">{li}</ul><p><a class="more" href="/news/">소식 전체 보기 →</a></p></section>\n'
     notes = ''.join(f'<li>{e(x)}</li>' for x in s['notes'])
     body = f'''<section class="hero" aria-label="대전어상 소개">
-<div class="wrap"><h1>대전어상 <span class="h1sub">신대방역 술집 · 전통주 한식주점</span></h1>
-<p class="intro">{e(intro(d))}</p></div>
+<div class="wrap"><h1>대전어상 <span class="h1sub">신대방역 술집 · 전통주 한식주점</span></h1></div>
 </section>
 <div class="wrap home-grid">
 <section class="info" aria-labelledby="h-hours">
 <h2 id="h-hours" class="vh">영업시간과 예약</h2>
+<p class="intro">{e(intro(d))}</p>
 <div class="status"><p class="badge" id="badge"></p>
 <p class="hours">영업시간 {e(d.hours_short)}</p>
 <p class="closed">{e(h['closedNote'])}</p></div>

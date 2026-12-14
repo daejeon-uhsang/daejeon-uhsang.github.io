@@ -30,7 +30,7 @@ h3{font-size:18px;margin-bottom:6px}
 .hero{background:linear-gradient(rgba(248,240,222,.82),rgba(248,240,222,.82)),url(/assets/bg-header.jpg) center/cover;border-bottom:1px solid var(--line);padding:20px 0 16px;min-height:120px}
 .hero h1{font-size:32px;margin:0;line-height:1.25}
 .h1sub{display:block;font:500 16px/1.5 var(--sans);color:var(--ink);margin-top:2px}
-.intro{font-size:16px;margin-top:8px}
+.intro{font-size:16px}
 .hero .sub{font-size:16px}
 /* 상태·버튼 */
 .home-grid{display:block;padding-top:16px}
@@ -120,3 +120,8 @@ ul.plain a{display:inline-flex;align-items:center;min-height:48px}
 ul.plain.guidelist a{display:block;min-height:48px;padding:8px 0}
 .guidelist .meta{display:block;margin-top:2px}
 .bottombar a:focus-visible{outline:3px solid #ffffff;outline-offset:-6px}
+.info{display:flex;flex-direction:column}
+.info .intro{order:9;margin-top:14px}
+.info .notice{align-self:flex-start}
+.bottombar .b-reserve{flex:4}
+.bottombar .b-call{flex:6;padding:0 12px;white-space:nowrap}
