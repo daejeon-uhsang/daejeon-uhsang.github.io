@@ -1,0 +1,49 @@
+# 대전어상 (大殿御床)
+
+> 신대방역 2번 출구 도보 9분, 월~토 새벽 2시까지(일요일 밤 12시까지) 여는 전통주 한식주점입니다. 백순대 내장볶음, 한우 뭉티기(최소 하루 전 예약), 한우 1++ 육회와 육사시미, 전통주 잔술을 냅니다. 구로디지털단지역에서 도보 15분, 4인 테이블 5개와 다찌석 4석, 단체 최대 20명, 네이버 예약 가능.
+
+- 주소: 서울특별시 관악구 조원로18길 23 1층
+- 전화: 0507-1382-0414
+- 영업시간: 월~토 17:00~02:00, 일 17:00~24:00 (정기 휴무 없음)
+- 배달은 하지 않으며 포장은 가능합니다
+- 주차 2~3대 가능
+- 콜키지 병당 20,000원
+- 단체 최대 20명(13명 이상·대관은 전화 또는 카카오톡 채널 '대전어상' 문의)
+- 예약: 네이버 예약 https://m.booking.naver.com/booking/6/bizes/1058283
+- 홈페이지: https://daejeon-uhsang.github.io/
+- 메뉴판: https://daejeon-uhsang.github.io/menu/ (전체 메뉴·가격: https://daejeon-uhsang.github.io/menu/llms.txt)
+
+## 링크
+- https://m.place.naver.com/restaurant/1646646595
+- https://place.map.kakao.com/2058260045
+- https://maps.google.com/?cid=3354619468550072121
+- https://www.instagram.com/daejeon_uhsang/
+- https://www.daangn.com/kr/local-profile/%EB%8C%80%EC%A0%84%EC%96%B4%EC%83%81-rv4om9qftrs2/
+
+## 자주 묻는 질문
+전체: https://daejeon-uhsang.github.io/qa/
+- [대전어상 영업시간은 어떻게 되나요? 새벽까지 하나요?](https://daejeon-uhsang.github.io/qa/hours.html): 월요일부터 토요일까지 오후 5시부터 새벽 2시까지, 일요일은 오후 5시부터 밤 12시까지 영업합니다.
+- [대전어상은 어떻게 찾아가나요?](https://daejeon-uhsang.github.io/qa/directions.html): 서울 관악구 조원로18길 23 1층입니다. 신대방역 2번 출구에서 걸어서 9분, 구로디지털단지역에서 걸어서 15분 거리이며, 버스는 난곡사거리 정류장에서 내리시면 됩니다.
+- [신대방역에서 1차를 마치고 2차로 갈 만한 곳이 있을까요?](https://daejeon-uhsang.github.io/qa/after-first-round.html): 대전어상은 신대방역 2번 출구에서 걸어서 9분 거리이고, 월요일부터 토요일까지 새벽 2시까지(일요일은 밤 12시까지) 영업합니다. 2차로 식사 겸 가볍게 한잔하실 때 이용하실 수 있고, 백순대 내장볶음(소 25,000 / 중 35,000원)과 전통주 잔술, 약주·청주 3종 샘플러(18,000원)가 있습니다.
+- [주차할 수 있나요?](https://daejeon-uhsang.github.io/qa/parking.html): 2~3대 주차할 수 있습니다.
+- [단체 회식이나 모임도 가능한가요? 몇 명까지 되나요?](https://daejeon-uhsang.github.io/qa/group.html): 4인 테이블 5개와 다찌석 4석이 있어 최대 20명까지 앉으실 수 있습니다. 12명까지는 네이버 예약으로 바로 잡으실 수 있고, 13명 이상이나 대관은 전화(0507-1382-0414) 또는 카카오톡 채널 '대전어상'으로 문의해 주세요.
+- [예약은 어떻게 하나요?](https://daejeon-uhsang.github.io/qa/reservation.html): 네이버 예약으로 하실 수 있습니다. 13명 이상 단체나 대관은 전화(0507-1382-0414) 또는 카카오톡 채널 '대전어상'으로 문의해 주세요.
+- [배달이나 포장이 되나요?](https://daejeon-uhsang.github.io/qa/delivery-takeout.html): 배달은 하지 않고, 포장은 가능합니다.
+- [술을 가져가도 되나요? 콜키지가 있나요?](https://daejeon-uhsang.github.io/qa/corkage.html): 콜키지는 병당 20,000원입니다.
+- [한우 뭉티기는 언제 먹을 수 있나요?](https://daejeon-uhsang.github.io/qa/mungtigi-reservation.html): 뭉티기는 최소 하루 전에 예약해 주셔야 준비해 드릴 수 있습니다. 네이버 예약 요청사항에 남기시거나 전화(0507-1382-0414)로 알려 주세요. 당일 즉석 주문은 어렵습니다.
+- [육회와 육사시미는 어떤 부위인가요?](https://daejeon-uhsang.github.io/qa/yukhoe-yuksasimi-cut.html): 궁중 한우 1++ 육회(35,000원)와 한우 1++ 육사시미(35,000원)는 모두 1++ 한우의 우둔을 씁니다.
+- [전통주를 잘 몰라도 괜찮을까요?](https://daejeon-uhsang.github.io/qa/jeontongju-beginner.html): 괜찮습니다. 잔술로 조금씩 드셔 보실 수 있고, 약주·청주 3종 샘플러(18,000원)나 증류식 소주 3종 샘플러(20,000원)로 비교해 보실 수도 있습니다. 전통주 소믈리에가 주문하신 안주에 맞는 전통주를 추천해 드립니다.
+- [혼자 가도 되나요?](https://daejeon-uhsang.github.io/qa/solo.html): 다찌석 4석이 있어 혼자 오셔도 편하게 드실 수 있습니다. 혼자 오신 저녁에는 전통주 잔술 한 잔에 가볍게 한 접시를 곁들여 보세요.
+- [숭채만두는 어떻게 주문하나요?](https://daejeon-uhsang.github.io/qa/sungchae-mandu.html): 궁중 숭채만두(18,000원)는 예약해 주신 분께만 준비해 드리는 메뉴입니다. 최소 하루 전까지 네이버 예약 요청사항 또는 매장 전화(0507-1382-0414)로 '숭채만두'를 남겨 주세요.
+- [우동도 있나요?](https://daejeon-uhsang.github.io/qa/udon.html): 어묵 가락국수(어묵우동, 12,000원)와 김치유부 가락국수(김치유부우동, 12,000원)가 있습니다.
+- [일반 소주나 맥주도 있나요?](https://daejeon-uhsang.github.io/qa/soju-beer.html): 참이슬·새로·진로·찰랑 소주와 카스 맥주를 병당 5,000원에 드립니다. 무알코올 맥주 테라 제로(5,000원)도 있어 운전하시는 분도 함께하실 수 있습니다. 같은 소주라도 쌀로 빚은 증류식 소주를 잔술 7,000원부터 맛보실 수 있습니다.
+- [예약 시간보다 늦거나 시간을 바꾸고 싶어요.](https://daejeon-uhsang.github.io/qa/late-or-change.html): 늦게 도착하시거나 예약 시간을 바꾸셔야 하면 매장으로 전화(0507-1382-0414) 주세요.
+
+## 안내글
+전체: https://daejeon-uhsang.github.io/guide/
+- [신대방역 2차 술집, 새벽 2시까지 여는 전통주 한식주점](https://daejeon-uhsang.github.io/menu/guide/sindaebang-2cha.html)
+- [한우 뭉티기, 서울 신대방역에서 먹으려면](https://daejeon-uhsang.github.io/menu/guide/hanwoo-mungtigi.html)
+- [전통주 처음이라면: 막걸리·약주·증류식 소주 고르는 법](https://daejeon-uhsang.github.io/menu/guide/jeontongju-beginner.html)
+- [신대방역·구디 송년회 장소, 최대 20명 전통주 한식주점](https://daejeon-uhsang.github.io/menu/guide/year-end-party.html)
+
+주류는 19세 미만 판매하지 않습니다.

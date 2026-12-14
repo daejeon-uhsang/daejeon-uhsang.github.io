@@ -1,0 +1,388 @@
+"""루트 사이트 시험. 실행: python3 -m unittest discover -s _tests -v  (메뉴 저장소 ~/Downloads/3 필요, playwright는 없으면 화면 시험만 건너뜀)"""
+import http.server, json, os, pathlib, re, shutil, socketserver, subprocess, sys, tempfile, threading, unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / '_tools'))
+import sitelib
+
+D = sitelib.Data('2026-12-14')
+PAGES = sorted(p for p in ROOT.rglob('*.html') if not any(x in p.parts for x in ('_tools', '_tests', '_data', '.git')) and not p.name.startswith('naver'))
+CSS = (ROOT / 'assets' / 'site.css').read_text(encoding='utf-8')
+
+
+def lum(h):
+    h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+    return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+
+
+def ratio(a, b):
+    x, y = sorted((lum(a), lum(b)), reverse=True)
+    return (x + .05) / (y + .05)
+
+
+def tokens():
+    return dict(re.findall(r'--(\w+):(#[0-9a-fA-F]{6})', CSS))
+
+
+class Static(unittest.TestCase):
+    def test_generated_files_match_build(self):
+        # 커밋된 파일이 지금 데이터로 다시 만든 결과와 같은지(손으로 고친 흔적·낡은 값 방지)
+        files = sitelib.render_all(D)
+        for name, text in files.items():
+            self.assertEqual((ROOT / name).read_text(encoding='utf-8'), text, name + ' 이(가) 최신 빌드와 다름: python3 _tools/build.py')
+
+    def test_forbidden_words_zero(self):
+        for p in PAGES + [ROOT / 'llms.txt', ROOT / 'sitemap.xml', ROOT / 'robots.txt']:
+            t = p.read_text(encoding='utf-8')
+            for ph in D.home['allowedPhrases']:
+                t = t.replace(ph, '')
+            for w in D.home['forbidden']:
+                self.assertNotIn(w, t, f'{p.name}: 금지어 {w}')
+
+    def test_home_basics(self):
+        t = (ROOT / 'index.html').read_text(encoding='utf-8')
+        self.assertNotIn('http-equiv="refresh"', t)
+        self.assertIn('<link rel="canonical" href="https://daejeon-uhsang.github.io/">', t)
+        self.assertIn('name="naver-site-verification" content="33ec54a5c5c223de47436a7a98ee5feaed0bd40a"', t)
+        self.assertEqual((ROOT / 'naver80e37b478464afb70dd19d4c5897006c.html').read_text(), 'naver-site-verification: naver80e37b478464afb70dd19d4c5897006c.html')
+        for h in D.store['hours']:
+            self.assertIn(h['label'], t)  # 스크립트 없이도 보이는 영업시간 글자
+        self.assertIn('정기 휴무 없음', t)
+        self.assertIn('최소 하루 전', t)
+        self.assertNotIn('id="recent-news"', t)  # 소식 0건이면 칸 숨김
+        self.assertNotIn('연중무휴', t)
+
+    def test_search_terms_and_manjib_rule(self):
+        t = (ROOT / 'index.html').read_text(encoding='utf-8')
+        title = re.search(r'<title>(.*?)</title>', t).group(1)
+        desc = re.search(r'name="description" content="(.*?)"', t).group(1)
+        h1 = re.search(r'<h1>(.*?)</h1>', t, re.S).group(1)
+        first_p = re.search(r'<p class="intro">(.*?)</p>', t, re.S).group(1)
+        for where, txt in (('title', title), ('h1', h1)):
+            self.assertIn('신대방역', txt, where)
+            self.assertIn('술집', txt, where)
+        for term in ('신대방역 술집', '2차', '송년회'):
+            self.assertIn(term, desc)
+        for term in ('신대방역 술집', '신대방역 2번 출구에서 걸어서 9분', '관악구', '송년회', '2차', '신대방역 맛집을 찾는 분께'):
+            self.assertIn(term, first_p)
+        # 본문 첫 문단이 h1 다음 첫 <p>
+        self.assertLess(t.index('<h1>'), t.index('class="intro"'))
+        # '맛집'은 허용 문구 1종 밖에서 0건, 문구 자체도 대문 1회
+        for p in PAGES:
+            tx = p.read_text(encoding='utf-8')
+            for ph in D.home['allowedPhrases']:
+                tx = tx.replace(ph, '')
+            self.assertNotIn('맛집', tx, p.name)
+        self.assertEqual(t.count('맛집'), 1)
+
+    def test_every_page_shell(self):
+        for p in PAGES:
+            t = p.read_text(encoding='utf-8')
+            self.assertIn('주류는 19세 미만 판매하지 않습니다', t, p.name)
+            self.assertIn('공공누리 제1유형', t, p.name)
+            self.assertIn('class="bottombar"', t, p.name)
+            self.assertIn(D.store['bookingUrl'], t, p.name)
+            self.assertIn('tel:' + D.store['telephone'], t, p.name)
+            self.assertIn('rel="canonical"', t, p.name)
+
+    def test_jsonld_parses(self):
+        kinds = {}
+        for p in PAGES:
+            t = p.read_text(encoding='utf-8')
+            for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', t, re.S):
+                j = json.loads(m)
+                kinds.setdefault(str(j['@type']), []).append(p.name)
+        self.assertIn("['Restaurant', 'BarOrPub']", kinds)
+        self.assertEqual(len(kinds['FAQPage']), 1 + 16)
+        home = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'index.html').read_text(), re.S)[0])
+        self.assertEqual(home['potentialAction']['@type'], 'ReserveAction')
+        self.assertEqual(home['telephone'], D.store['telephone'])
+        self.assertEqual(len(home['openingHoursSpecification']), 2)
+        q = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'qa/index.html').read_text(), re.S)[0])
+        self.assertEqual(len(q['mainEntity']), 16)
+        vis = re.sub(r'<script.*?</script>', '', (ROOT / 'qa/index.html').read_text(), flags=re.S)
+        self.assertFalse(re.search(r'\{[^{}]+\}', vis), '가격 치환 안 된 {…}')
+
+    def test_links_unbroken(self):
+        guide_slugs = {g['slug'] for g in D.menu_guides}
+        files = {str(p.relative_to(ROOT)) for p in ROOT.rglob('*') if p.is_file()}
+        bad = []
+        for p in PAGES:
+            t = p.read_text(encoding='utf-8')
+            ids = set(re.findall(r'\sid="([^"]+)"', t))
+            for u in re.findall(r'(?:href|src)="([^"]+)"', t):
+                if u.startswith(('http://', 'https://', 'tel:', 'mailto:')):
+                    continue
+                if u.startswith('#'):
+                    if u[1:] not in ids: bad.append((p.name, u))
+                    continue
+                path = u.split('#')[0].split('?')[0]
+                if path.startswith('/menu/'):  # 메뉴 저장소 소속: 허용 목록만
+                    ok = path == '/menu/' or (path.startswith('/menu/guide/') and path[12:-5] in guide_slugs and path.endswith('.html'))
+                    if not ok: bad.append((p.name, u))
+                    continue
+                rel = path.lstrip('/')
+                if rel == '' or rel.endswith('/'):
+                    rel += 'index.html'
+                if rel not in files: bad.append((p.name, u))
+        self.assertEqual(bad, [], f'깨진 링크 {bad}')
+
+    def test_sitemap_index(self):
+        t = (ROOT / 'sitemap.xml').read_text()
+        self.assertIn('<sitemapindex', t)
+        self.assertIn('/sitemap-root.xml', t)
+        self.assertIn('/menu/sitemap.xml', t)
+        root = (ROOT / 'sitemap-root.xml').read_text()
+        self.assertEqual(root.count('<url>'), 3 + 16)  # 대문+Q&A 목록+안내글 목록+16 (소식 0건이면 /news/ 제외)
+
+    def test_css_rules(self):
+        tk = tokens()
+        # 글자색에 금색 금지
+        self.assertFalse(re.search(r'[^-]color:\s*var\(--gold\)', CSS), '글자색에 금색 사용')
+        self.assertFalse(re.search(r'[^-]color:\s*' + tk['gold'], CSS, re.I))
+        # 글씨 16px 이상(제목은 더 큼)
+        sizes = [int(x) for x in re.findall(r'font-size:\s*(\d+)px', CSS)] + [int(x) for x in re.findall(r'font:[^;]*?(\d+)px', CSS)]
+        self.assertTrue(sizes and min(sizes) >= 16, f'16px 미만 글씨 {sorted(set(sizes))}')
+        # 대비 4.5:1
+        pairs = [('ink', 'paper'), ('ink', 'paper2'), ('crimson', 'paper'), ('crimson', 'paper2'), ('white', 'crimson'),
+                 ('paper', 'ink'), ('white', 'ink'), ('muted', 'paper'), ('muted', 'paper2'), ('white', 'crimson')]
+        for a, b in pairs:
+            self.assertGreaterEqual(ratio(tk[a], tk[b]), 4.5, f'{a} on {b} = {ratio(tk[a], tk[b]):.2f}')
+        # 머리 띠: 반투명 한지(.82) 위 먹 글자
+        self.assertIn('color-scheme:only light', CSS)
+
+    def test_no_secrets(self):
+        for p in ROOT.rglob('*'):
+            if p.is_file() and '.git' not in p.parts and '_tests' not in p.parts and p.suffix in ('.html', '.js', '.py', '.json', '.css', '.txt', '.xml'):
+                t = p.read_text(encoding='utf-8', errors='ignore')
+                self.assertFalse(re.search(r'ghp_|github_pat_|AIza[0-9A-Za-z_-]{20}|sk-[A-Za-z0-9]{20}', t), p)
+
+    def test_menu_untouched(self):
+        self.assertFalse((ROOT / 'menu').exists())
+
+
+class NewsBuild(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = pathlib.Path(tempfile.mkdtemp())
+        cls.site = cls.tmp / 'site'
+        shutil.copytree(ROOT, cls.site, ignore=shutil.ignore_patterns('.git', '__pycache__'))
+        from PIL import Image
+        cls.photo = cls.tmp / 'p.jpg'
+        Image.new('RGB', (2000, 1200), (120, 20, 20)).save(cls.photo)
+        cls.good = {'slug': 'mungtigi', 'date': '2026-12-12', 'category': '뭉티기 입고', 'title': '뭉티기 입고 안내 12/13 토 예약',
+                    'body': '12월 13일 토요일 뭉티기가 들어옵니다.\n\n한우뭉티기 중 {한우뭉티기}원, 최소 하루 전 예약입니다.',
+                    'photos': [str(cls.photo)], 'instagram_url': 'https://www.instagram.com/p/TEST/', 'menu_ids': ['f110'], 'decision': 'TEST-0001'}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def run_nb(self, data, *flags):
+        f = self.tmp / 'in.json'
+        f.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        return subprocess.run([sys.executable, str(self.site / '_tools' / 'news_build.py'), str(f), '--today', '2026-12-14', *flags],
+                              capture_output=True, text=True, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+
+    def test_1_rejects_forbidden_and_rolls_back(self):
+        bad = dict(self.good, slug='bad', body='이번 주 할인 행사')
+        r = self.run_nb(bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('금지어', r.stderr + r.stdout)
+        self.assertFalse((self.site / '_data/news/2026-12-12-bad.json').exists())
+        self.assertEqual(list((self.site / 'news').glob('20*.html')), [])
+        self.assertEqual(list((self.site / 'news/img').glob('bad-*')) if (self.site / 'news/img').exists() else [], [])
+
+    def test_2_rejects_missing_decision_and_bad_menu(self):
+        g = dict(self.good); g.pop('decision')
+        self.assertNotEqual(self.run_nb(g).returncode, 0)
+        self.assertNotEqual(self.run_nb(dict(self.good, menu_ids=['zzz'])).returncode, 0)
+        self.assertNotEqual(self.run_nb(dict(self.good, title='짧음')).returncode, 0)
+
+    def test_3_dry_run_writes_nothing(self):
+        r = self.run_nb(self.good, '--dry-run')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.site / '_data/news/2026-12-12-mungtigi.json').exists())
+
+    GUIDE = {'kind': 'guide', 'slug': 'sindaebang-sulzip-guide', 'date': '2026-12-15', 'title': '신대방역 술집, 새벽까지 여는 한식주점 찾는 법',
+             'keyword': '신대방역 술집', 'body': '## 몇 시까지 여나\n\n월~토 새벽 2시까지입니다.\n\n## 대표 안주\n\n백순대 내장볶음 {백순대 내장볶음}원입니다.',
+             'photos': [], 'menu_ids': ['f101'], 'decision': 'TEST-0002'}
+
+    def test_5_guide_build_and_remove(self):
+        r = self.run_nb(self.GUIDE)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        pg = (self.site / 'guide/sindaebang-sulzip-guide.html').read_text(encoding='utf-8')
+        self.assertIn('<h2>몇 시까지 여나</h2>', pg)
+        self.assertIn('소 25,000 / 중 35,000', pg)
+        self.assertEqual(json.loads(re.findall(r'ld\+json">(.*?)</script>', pg, re.S)[0])['@type'], 'Article')
+        self.assertIn('sindaebang-sulzip-guide.html', (self.site / 'sitemap-root.xml').read_text())
+        self.assertIn('sindaebang-sulzip-guide.html', (self.site / 'guide/index.html').read_text())
+        self.assertIn('sindaebang-sulzip-guide.html', (self.site / 'index.html').read_text())
+        self.assertIn('sindaebang-sulzip-guide.html', (self.site / 'llms.txt').read_text())
+        # 같은 슬러그로 다시 만들다 실패해도 기존 글은 보존
+        bad = dict(self.GUIDE, body='이번 주 할인')
+        self.assertNotEqual(self.run_nb(bad).returncode, 0)
+        self.assertIn('몇 시까지 여나', (self.site / 'guide/sindaebang-sulzip-guide.html').read_text(encoding='utf-8'))
+        # 메뉴 안내글과 같은 슬러그 금지, 맛집 단어 금지
+        self.assertNotEqual(self.run_nb(dict(self.GUIDE, slug='sindaebang-2cha')).returncode, 0)
+        self.assertNotEqual(self.run_nb(dict(self.GUIDE, body='여기는 맛집입니다')).returncode, 0)
+        r = subprocess.run([sys.executable, str(self.site / '_tools' / 'news_build.py'), '--remove', 'guide:sindaebang-sulzip-guide', '--today', '2026-12-14'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.site / 'guide/sindaebang-sulzip-guide.html').exists())
+
+    def test_4_build_and_remove(self):
+        r = self.run_nb(self.good)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn('푸시는 하지 않았습니다', r.stdout)
+        page = (self.site / 'news/2026-12-12-mungtigi.html').read_text(encoding='utf-8')
+        j = [json.loads(x) for x in re.findall(r'ld\+json">(.*?)</script>', page, re.S)]
+        self.assertEqual(j[0]['@type'], 'NewsArticle')
+        self.assertEqual(j[0]['datePublished'], '2026-12-12')
+        self.assertIn('45,000', page)  # 가격은 menu.json 값으로 치환
+        self.assertNotIn('{한우뭉티기}', page)
+        self.assertTrue((self.site / 'news/img/mungtigi-1.webp').exists())
+        home = (self.site / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('id="recent-news"', home)
+        self.assertIn('2026-12-12-mungtigi.html', (self.site / 'news/index.html').read_text())
+        self.assertIn('2026-12-12-mungtigi.html', (self.site / 'sitemap-root.xml').read_text())
+        self.assertIn('2026-12-12 뭉티기' if False else '뭉티기 입고 안내', (self.site / 'llms.txt').read_text())
+        self.assertNotIn('noindex', (self.site / 'news/index.html').read_text())
+        r = subprocess.run([sys.executable, str(self.site / '_tools' / 'news_build.py'), '--remove', 'news:2026-12-12-mungtigi', '--today', '2026-12-14'], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.site / 'news/2026-12-12-mungtigi.html').exists())
+        self.assertNotIn('id="recent-news"', (self.site / 'index.html').read_text())
+
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+
+@unittest.skipIf(sync_playwright is None, 'playwright 없음')
+class Browser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        class H(http.server.SimpleHTTPRequestHandler):
+            def __init__(s, *a, **k): super().__init__(*a, directory=str(ROOT), **k)
+            def log_message(s, *a): pass
+        cls.srv = socketserver.TCPServer(('127.0.0.1', 0), H)
+        cls.port = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.pw = sync_playwright().start()
+        cls.br = cls.pw.chromium.launch()
+        cls.base = f'http://127.0.0.1:{cls.port}'
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.br.close(); cls.pw.stop(); cls.srv.shutdown()
+
+    def page(self, w, h=800, js=True):
+        ctx = self.br.new_context(viewport={'width': w, 'height': h}, java_script_enabled=js, locale='ko-KR')
+        ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(self.base) else r.abort())  # 외부(폰트·GA) 차단
+        return ctx.new_page()
+
+    PATHS = ['/', '/qa/', '/news/', '/qa/parking.html']
+
+    def test_no_horizontal_scroll_and_targets(self):
+        for w in (390, 800, 1280):
+            pg = self.page(w)
+            for path in self.PATHS:
+                pg.goto(self.base + path)
+                sw = pg.evaluate('document.documentElement.scrollWidth')
+                self.assertLessEqual(sw, w, f'{path}@{w} 가로 스크롤 {sw}')
+                small = pg.evaluate('''()=>[...document.querySelectorAll('a,button,summary')].filter(e=>{const r=e.getBoundingClientRect();const cs=getComputedStyle(e);return r.width>0&&cs.display!=='none'&&(r.height<44-0.5)&&!e.closest('.skip')&&!e.closest('p.prose')}).map(e=>e.textContent.trim().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))''')
+                self.assertEqual(small, [], f'{path}@{w} 44px 미만 터치 영역 {small}')
+                fs = pg.evaluate('''()=>{let m=99;document.querySelectorAll('body *').forEach(e=>{if(e.children.length===0&&e.textContent.trim()&&getComputedStyle(e).display!=='none'){m=Math.min(m,parseFloat(getComputedStyle(e).fontSize))}});return m}''')
+                self.assertGreaterEqual(fs, 16, f'{path}@{w} 글씨 {fs}px')
+            pg.context.close()
+
+    def test_hours_visible_without_script(self):
+        pg = self.page(390, js=False)
+        pg.goto(self.base + '/')
+        txt = pg.inner_text('body')
+        self.assertIn('월~토 17:00~02:00', txt)
+        self.assertIn('일 17:00~24:00', txt)
+        self.assertIn('정기 휴무 없음', txt)
+        self.assertIn('하루 전', txt)
+        # 첫 화면(스크롤 없이)에 예약 버튼이 보이는지: 390x800
+        top = pg.evaluate("document.querySelector('.btn.primary').getBoundingClientRect().bottom")
+        self.assertLess(top, 800, '첫 화면에 예약 버튼이 안 보임')
+        pg.context.close()
+
+    def test_status_badge_logic(self):
+        pg = self.page(390)
+        pg.goto(self.base + '/')
+        hours = pg.evaluate("JSON.parse(document.getElementById('hours-data').textContent)")
+        cases = [('2026-12-14T16:59:00+09:00', False, '17:00'), ('2026-12-14T17:00:00+09:00', True, '02:00'),
+                 ('2026-12-15T01:30:00+09:00', True, '02:00'), ('2026-12-15T02:00:00+09:00', False, '17:00'),
+                 ('2026-12-13T23:59:00+09:00', True, '00:00'), ('2026-12-14T00:30:00+09:00', False, '17:00'),
+                 ('2026-12-13T01:00:00+09:00', True, '02:00'),  # 토요일 영업이 일요일 새벽까지
+                 ('2026-12-13T12:00:00+09:00', False, '17:00')]
+        for iso, opn, t in cases:
+            r = pg.evaluate('([h,i])=>window.uhStatus(h,new Date(i))', [hours, iso])
+            self.assertEqual(r['open'], opn, iso)
+            self.assertEqual(r.get('closes') or r.get('opens'), t, iso)
+        b = pg.inner_text('#badge')
+        self.assertTrue(b.startswith('●'), b)
+        pg.context.close()
+
+    def test_first_screen_small_phone(self):
+        # 갤럭시 작은 화면 390x667: 영업 상태·예약·전화·길찾기가 스크롤 없이 보임
+        pg = self.page(390, 667)
+        pg.goto(self.base + '/')
+        r = pg.evaluate('''()=>{const bar=document.querySelector('.bottombar').getBoundingClientRect().top;
+          const q=s=>{const e=document.querySelector(s).getBoundingClientRect();return e.bottom};
+          return {badge:q('#badge'),res:q('.btn.primary'),call:q('.btn-row .btn:nth-child(1)'),map:q('.btn-row .btn:nth-child(2)'),bar:bar}}''')
+        for k in ('badge', 'res', 'call', 'map'):
+            self.assertLessEqual(r[k], r['bar'], f'{k} 이(가) 첫 화면(667px)에서 하단 바에 가려짐/아래 {r}')
+        self.assertTrue(pg.inner_text('#badge').startswith('●'))
+        pg.context.close()
+
+    def test_forced_dark_stays_light(self):
+        ctx = self.br.new_context(viewport={'width': 390, 'height': 800}, color_scheme='dark')
+        pg = ctx.new_page()
+        pg.route('**/*', lambda r: r.continue_() if r.request.url.startswith(self.base) else r.abort())
+        pg.goto(self.base + '/')
+        self.assertEqual(pg.evaluate("getComputedStyle(document.body).backgroundColor"), 'rgb(248, 240, 222)')
+        self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('h1')).color"), 'rgb(24, 14, 0)')
+        ctx.close()
+
+    def test_bottombar_does_not_cover_content(self):
+        for path in self.PATHS + ['/guide/']:
+            for w in (390, 1280):
+                pg = self.page(w, 700)
+                pg.goto(self.base + path)
+                pg.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+                r = pg.evaluate('''()=>{const bar=document.querySelector('.bottombar').getBoundingClientRect().top;
+                  const last=[...document.querySelectorAll('footer *')].filter(e=>e.children.length===0&&e.textContent.trim()).pop().getBoundingClientRect().bottom;
+                  return [last,bar,document.documentElement.scrollHeight]}''')
+                self.assertLessEqual(r[0], r[1], f'{path}@{w} 마지막 글이 하단 바에 가려짐 {r}')
+                pg.context.close()
+
+    def test_scroll_lengths_reported(self):
+        out = {}
+        for path in self.PATHS + ['/guide/']:
+            pg = self.page(390, 800)
+            pg.goto(self.base + path)
+            out[path] = pg.evaluate('document.documentElement.scrollHeight')
+            pg.context.close()
+        print('\n스크롤 길이(390px, px):', out)
+        self.assertLess(out['/'], 4000)
+
+    def test_screens_and_a11y(self):
+        pg = self.page(390)
+        pg.goto(self.base + '/qa/')
+        d = pg.locator('details.qa').first
+        d.locator('summary').click()
+        self.assertTrue(pg.evaluate("document.querySelector('details.qa').open"))
+        self.assertEqual(pg.locator('details.qa').count(), 16)
+        pg.goto(self.base + '/')
+        self.assertEqual(pg.evaluate("document.querySelectorAll('h1').length"), 1)
+        self.assertEqual(pg.locator('.bottombar').is_visible(), True)
+        pg.context.close()
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
