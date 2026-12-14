@@ -95,7 +95,8 @@ class Static(unittest.TestCase):
         self.assertNotIn('세 건 중 한 건꼴', t)
         for w in ('때문에', '덕분에', '늘었', '높였'):
             self.assertNotIn(w, t)  # 인과 표현 금지
-        self.assertIn('Google Fonts', t)
+        self.assertIn('Google Analytics', t)
+        self.assertNotIn('Google Fonts', t)  # 자체 호스팅 후 고지 문구에서 제거(사실과 일치)
         self.assertIn('지나친 음주는 건강을 해칩니다', t)
 
     def test_d23_names_and_mungtigi(self):
@@ -188,6 +189,36 @@ class Static(unittest.TestCase):
             if p.is_file() and '.git' not in p.parts and '_tests' not in p.parts and p.suffix in ('.html', '.js', '.py', '.json', '.css', '.txt', '.xml'):
                 t = p.read_text(encoding='utf-8', errors='ignore')
                 self.assertFalse(re.search(r'ghp_|github_pat_|AIza[0-9A-Za-z_-]{20}|sk-[A-Za-z0-9]{20}', t), p)
+
+    def test_no_external_font_calls(self):
+        # 글꼴 자체 호스팅(12/14 d20261214-24): 어떤 페이지·CSS도 fonts.googleapis/gstatic을 부르지 않는다
+        for p in PAGES + [ROOT / 'assets' / 'site.css', ROOT / 'assets' / 'fonts' / 'fonts.css']:
+            t = p.read_text(encoding='utf-8')
+            self.assertNotIn('fonts.googleapis', t, p.name)
+            self.assertNotIn('fonts.gstatic', t, p.name)
+            self.assertIn('/assets/fonts/fonts.css', t) if p in PAGES else None
+        fc = (ROOT / 'assets' / 'fonts' / 'fonts.css').read_text(encoding='utf-8')
+        files = re.findall(r'url\(([^)]+)\)', fc)
+        self.assertGreater(len(files), 300)
+        for f in files:
+            self.assertTrue((ROOT / 'assets' / 'fonts' / f).is_file(), f)
+        self.assertTrue((ROOT / 'assets' / 'fonts' / 'OFL.txt').is_file())
+
+    def test_footer_privacy_notice(self):
+        for p in PAGES:
+            t = p.read_text(encoding='utf-8')
+            self.assertIn('href="/privacy.html"', t, p.name)
+            self.assertIn('Google(미국 등 해외 서버)', t, p.name)
+            self.assertIn('tools.google.com/dlpage/gaoptout', t, p.name)
+            self.assertIn('0507-1382-0414', t, p.name)
+
+    def test_privacy_page(self):
+        t = (ROOT / 'privacy.html').read_text(encoding='utf-8')
+        for w in ('처리하는 항목', '이용 목적', '국외 이전', 'Google LLC(미국)', '거부 방법', '보관 기간', '문의처', '0507-1382-0414', 'gaoptout'):
+            self.assertIn(w, t)
+        js = (ROOT / 'assets' / 'site.js').read_text(encoding='utf-8')
+        self.assertEqual(js.count('allow_google_signals:false'), 2)
+        self.assertEqual(js.count('allow_ad_personalization_signals:false'), 2)
 
     def test_menu_untouched(self):
         self.assertFalse((ROOT / 'menu').exists())
@@ -351,7 +382,7 @@ class Browser(unittest.TestCase):
         ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(self.base) else r.abort())  # 외부(폰트·GA) 차단
         return ctx.new_page()
 
-    PATHS = ['/', '/qa/', '/news/', '/qa/parking.html']
+    PATHS = ['/', '/qa/', '/news/', '/qa/parking.html', '/privacy.html']
 
     def test_no_horizontal_scroll_and_targets(self):
         for w in (390, 800, 1280):
@@ -365,6 +396,28 @@ class Browser(unittest.TestCase):
                 fs = pg.evaluate('''()=>{let m=99;document.querySelectorAll('body *').forEach(e=>{if(e.children.length===0&&e.textContent.trim()&&getComputedStyle(e).display!=='none'){m=Math.min(m,parseFloat(getComputedStyle(e).fontSize))}});return m}''')
                 self.assertGreaterEqual(fs, 16, f'{path}@{w} 글씨 {fs}px')
             pg.context.close()
+
+    def test_fonts_self_hosted_and_loaded(self):
+        ctx = self.br.new_context(viewport={'width': 390, 'height': 800}, locale='ko-KR')
+        ext, fonts = [], []
+        def route(r):
+            u = r.request.url
+            if not u.startswith(self.base): ext.append(u); r.abort()
+            else:
+                if u.endswith('.woff2'): fonts.append(u)
+                r.continue_()
+        ctx.route('**/*', route)
+        pg = ctx.new_page()
+        resp = pg.goto(self.base + '/privacy.html')
+        self.assertEqual(resp.status, 200)
+        pg.evaluate('document.fonts.ready')
+        pg.wait_for_timeout(500)
+        self.assertTrue(pg.evaluate("document.fonts.check('16px \"Noto Sans KR\"','가')"))
+        self.assertTrue(pg.evaluate("document.fonts.check('800 28px \"Nanum Myeongjo\"','가')"))
+        self.assertTrue(fonts, '글꼴 파일이 내려받아지지 않음')
+        bad = [u for u in ext if 'fonts.g' in u]
+        self.assertEqual(bad, [])
+        ctx.close()
 
     def test_hours_visible_without_script(self):
         pg = self.page(390, js=False)

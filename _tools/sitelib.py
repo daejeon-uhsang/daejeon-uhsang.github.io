@@ -283,7 +283,7 @@ def head(d, title, desc, path, ld=None, extra='', robots='', verify=False):
 <meta property="og:image" content="{OG_IMAGE}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="only light">
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
 <link rel="stylesheet" href="/assets/site.css">
 {extra}{lds}<script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
 <script src="/assets/site.js" defer></script>
@@ -314,12 +314,12 @@ def footer(d):
     n = d.sns
     return f'''<footer class="foot">
 <p class="age"><strong>주류는 19세 미만 판매하지 않습니다.</strong> 지나친 음주는 건강을 해칩니다.</p>
-<p class="links"><a href="{e(n['instagram'])}" rel="noopener">인스타그램</a> · <a href="{e(n['naver'])}" rel="noopener">네이버 플레이스</a> · <a href="{e(n['kakao'])}" rel="noopener">카카오맵</a> · <a href="/menu/">메뉴판</a> · <a href="/qa/">자주 묻는 질문</a></p>
+<p class="links"><a href="{e(n['instagram'])}" rel="noopener">인스타그램</a> · <a href="{e(n['naver'])}" rel="noopener">네이버 플레이스</a> · <a href="{e(n['kakao'])}" rel="noopener">카카오맵</a> · <a href="/menu/">메뉴판</a> · <a href="/qa/">자주 묻는 질문</a> · <a href="/privacy.html">개인정보 처리 안내</a></p>
 <div class="art-credit">
 <b>배경 그림 출처</b><br>
 국립고궁박물관·국립중앙박물관 소장 작품 이미지를 두 기관 누리집(e뮤지엄)에서 공공누리 제1유형(출처표시)으로 개방된 저작물로 이용했습니다. 작품별 상세 출처는 메뉴판 맨 아래에 있습니다.
 </div>
-<p class="small">방문 통계를 위해 Google Analytics(쿠키 사용)를 씁니다. 방문한 페이지·기기 종류·대략적인 지역 같은 이용 기록이 Google에 전달되며, 이름·연락처는 받지 않습니다. 글꼴(Google Fonts)도 Google 서버에서 불러오므로 접속 정보(IP 주소 등)가 Google에 전달될 수 있습니다. 자세한 내용은 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google의 데이터 이용 안내</a>를 확인하세요.</p>
+<p class="small">방문 통계를 위해 Google Analytics를 사용하며, 이때 쿠키와 접속 기록(방문 페이지, 기기, 대략적 지역, IP 주소 등)이 Google(미국 등 해외 서버)에 전달·처리될 수 있습니다. 통계 목적 외에는 쓰지 않으며 이름·연락처는 받지 않습니다. 쿠키는 브라우저 설정에서 차단·삭제할 수 있고, Google 제공 차단 도구(<a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">tools.google.com/dlpage/gaoptout</a>)로 거부할 수 있습니다. 문의: <a href="{e(d.call)}">{e(d.store['telephoneDisplay'])}</a>. <a href="/privacy.html">개인정보 처리 안내</a></p>
 </footer>
 '''
 
@@ -616,6 +616,31 @@ def build_news_one(d, i):
     return page(d, f'{n["title"]} · 대전어상 소식', oneline(n['body_filled'])[:150], path, body, here='news', ld=[news_ld(d, n)])
 
 
+def build_privacy(d):
+    tel = f'<a href="{e(d.call)}">{e(d.store["telephoneDisplay"])}</a>'
+    body = f'''<section class="narrow priv" style="padding-top:16px;padding-bottom:24px">
+<h1>개인정보 처리 안내</h1>
+<p>대전어상 홈페이지(daejeon-uhsang.github.io)는 이름·연락처 같은 정보를 직접 받지 않습니다. 예약은 네이버 예약으로 이동해 진행하며, 이 대문 사이트에는 입력 칸이 없습니다. 아래는 방문 통계 도구를 쓰면서 자동으로 생기는 정보에 대한 안내입니다.</p>
+<h2>1. 처리하는 항목</h2>
+<p>쿠키와 접속 기록: 방문한 페이지, 기기 종류, 대략적인 지역, IP 주소 등.</p>
+<h2>2. 이용 목적</h2>
+<p>방문 통계(어떤 페이지를 얼마나 보는지)를 파악해 홈페이지를 개선하기 위해서만 씁니다. 통계 목적 외에는 쓰지 않습니다.</p>
+<h2>3. 국외 이전</h2>
+<p>방문 통계는 Google Analytics로 처리합니다. 위 정보는 Google LLC(미국) 등 해외 서버로 전달·처리될 수 있습니다. 거부 방법은 아래 4번을 참고하세요.</p>
+<h2>4. 거부 방법</h2>
+<p>쿠키는 사용하시는 브라우저 설정에서 차단·삭제할 수 있습니다. 또한 Google이 제공하는 차단 도구(<a href="https://tools.google.com/dlpage/gaoptout" rel="noopener">tools.google.com/dlpage/gaoptout</a>)를 설치하면 Google Analytics 수집을 거부할 수 있습니다. 광고 신호와 광고 개인화 기능은 사용하지 않도록 설정되어 있습니다.</p>
+<h2>5. 보관 기간</h2>
+<p>Google Analytics에 쌓인 방문 통계는 최대 14개월 보관 후 삭제되도록 운영합니다.</p>
+<h2>6. 글꼴</h2>
+<p>이 홈페이지의 글꼴은 직접 보관해 제공하며, 글꼴을 불러오기 위해 Google에 접속하지 않습니다.</p>
+<h2>7. 문의처</h2>
+<p>대전어상 {tel}</p>
+<p class="small">메뉴판(/menu/)에서는 위 Google Analytics 외에 Microsoft Clarity(이용 흐름 분석)와 Meta 픽셀(광고 성과 측정)도 사용합니다.</p>
+</section>
+'''
+    return page(d, '개인정보 처리 안내 · 대전어상', '대전어상 홈페이지의 방문 통계(Google Analytics) 수집 항목·목적·국외 이전·보관 기간·거부 방법·문의처 안내입니다.', '/privacy.html', body)
+
+
 # ---------------------------------------------------------------- sitemap·llms·robots
 def sitemaps(d):
     urls = [('/', d.today), ('/qa/', d.today)] + [(f'/qa/{f["slug"]}.html', d.today) for f in d.faq]
@@ -673,6 +698,7 @@ def render_all(d):
     files = {'index.html': build_home(d), 'qa/index.html': build_qa_index(d), 'news/index.html': build_news_index(d)}
     for i, f in enumerate(d.faq):
         files[f'qa/{f["slug"]}.html'] = build_qa_one(d, f, i)
+    files['privacy.html'] = build_privacy(d)
     files['guide/index.html'] = build_guide_index(d)
     for i, g in enumerate(d.guides):
         files[f'guide/{g["slug"]}.html'] = build_guide_one(d, i)

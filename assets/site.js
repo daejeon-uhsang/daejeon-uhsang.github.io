@@ -10,7 +10,7 @@
     if(/[?&]staff=0/.test(location.search))localStorage.removeItem('uh_staff');
     staff=localStorage.getItem('uh_staff')==='1'||location.hostname!=='daejeon-uhsang.github.io';
   }catch(e){}
-  gtag('config','G-5HZ7QFKDK9',staff?{traffic_type:'internal',page_location:location.origin+location.pathname}:{page_location:location.origin+location.pathname});
+  gtag('config','G-5HZ7QFKDK9',staff?{traffic_type:'internal',page_location:location.origin+location.pathname,allow_google_signals:false,allow_ad_personalization_signals:false}:{page_location:location.origin+location.pathname,allow_google_signals:false,allow_ad_personalization_signals:false});
 
   function ev(n,p){try{gtag('event',n,p||{});}catch(e){}}
   document.addEventListener('click',function(e){
