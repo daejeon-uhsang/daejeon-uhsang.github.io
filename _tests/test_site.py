@@ -319,8 +319,8 @@ class NewsBuild(unittest.TestCase):
         from PIL import Image
         cls.photo = cls.tmp / 'p.jpg'
         Image.new('RGB', (2000, 1200), (120, 20, 20)).save(cls.photo)
-        cls.good = {'slug': 'mungtigi', 'date': '2026-12-12', 'category': '뭉티기 입고', 'title': '뭉티기 입고 안내 12/13 토 예약',
-                    'body': '12월 18일 목요일 뭉티기가 들어옵니다.\n\n한우뭉티기 중 {한우뭉티기}원, 목·금 제공, 하루 전까지 예약입니다.',
+        cls.good = {'slug': 'mungtigi', 'date': '2026-12-12', 'category': '뭉티기 입고', 'title': '뭉티기 입고 안내 12/17 목 예약',
+                    'body': '12월 17일 목요일 뭉티기가 들어옵니다.\n\n한우뭉티기 중 {한우뭉티기}원, 목·금 제공, 하루 전까지 예약입니다.',
                     'photos': [str(cls.photo)], 'instagram_url': 'https://www.instagram.com/p/TEST/', 'menu_ids': ['f110'], 'decision': 'TEST-0001'}
 
     @classmethod
