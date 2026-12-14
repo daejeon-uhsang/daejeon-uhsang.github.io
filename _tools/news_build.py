@@ -19,7 +19,7 @@ import sitelib
 from sitelib import ROOT, die
 
 
-TOUCHED = ['_data/news', '_data/guides', 'news', 'guide', 'qa', 'index.html', 'sitemap.xml', 'sitemap-root.xml', 'llms.txt', 'robots.txt']
+TOUCHED = ['_data/news', '_data/guides', 'news', 'guide', 'qa', 'index.html', 'sitemap.xml', 'sitemap-root.xml', 'llms.txt', 'robots.txt', 'llms-full.txt', 'privacy.html']
 
 
 def snapshot(tmp):

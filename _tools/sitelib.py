@@ -53,6 +53,20 @@ def check_slug(v, name):
         die(f'{name}: slug 는 영문 소문자·숫자·하이픈(예약어 {sorted(RESERVED_SLUGS)} 불가)')
 
 
+RELATED_RE = r'/(?:menu/(?:guide/[a-z0-9-]+\.html)?|qa/(?:[a-z0-9-]+\.html)?|guide/(?:[a-z0-9-]+\.html)?|news/(?:[0-9a-z-]+\.html)?)'
+
+
+def check_related(rel, name):
+    """소식의 관련 링크(선택): [{"href": "/menu/guide/x.html", "label": "..."}], 사이트 안 주소만, 최대 4개."""
+    if not isinstance(rel, list) or len(rel) > 4:
+        die(f'{name}: related 는 최대 4개 목록')
+    for r in rel:
+        if not isinstance(r, dict) or not isinstance(r.get('href'), str) or not re.fullmatch(RELATED_RE, r['href']):
+            die(f'{name}: related href 는 사이트 안 주소(/menu/·/menu/guide/*.html·/qa/·/guide/·/news/)만')
+        if not isinstance(r.get('label'), str) or not (2 <= len(r['label']) <= 40):
+            die(f'{name}: related label 은 2~40자')
+
+
 def check_photos(d, photos, kind, name, check_files=True):
     if not isinstance(photos, list) or len(photos) > 5:
         die(f'{name}: photos 는 최대 5장')
@@ -218,6 +232,7 @@ def validate_news(d, n, name='소식', check_files=True):
     for mid in n['menu_ids']:
         if mid not in d.items:
             die(f'{name}: menu_ids {mid} 가 menu.json에 없음')
+    check_related(n.get('related', []), name)
     n = dict(n)
     n['modified'] = n.get('modified') or n['date']
     n['body_filled'] = d.fill(n['body'], name)
@@ -259,7 +274,7 @@ def prose(text):
         p = p.strip()
         if not p:
             continue
-        out.append(f'<h2>{e(p[3:].strip())}</h2>' if p.startswith('## ') else f'<p>{e(p)}</p>')
+        out.append(f'<h2>{e(p[3:].strip())}</h2>' if p.startswith('## ') else '<p>' + '<br>'.join(e(x.strip()) for x in p.split('\n')) + '</p>')
     return ''.join(out)
 
 
@@ -372,7 +387,8 @@ def news_ld(d, n):
     pub = {'@type': 'Restaurant', 'name': d.store['name'], 'url': BASE + '/'}
     ld = {'@context': 'https://schema.org', '@type': 'NewsArticle', 'headline': n['title'],
           'datePublished': n['date'], 'dateModified': n['modified'], 'inLanguage': 'ko',
-          'author': pub, 'publisher': pub, 'mainEntityOfPage': {'@type': 'WebPage', '@id': url}}
+          'author': pub, 'publisher': pub, 'mainEntityOfPage': {'@type': 'WebPage', '@id': url},
+          'articleSection': n['category'], 'description': oneline(n['body_filled'])[:150]}
     if n['photos']:
         ld['image'] = [BASE + p for p in n['photos']]
     return ld
@@ -514,7 +530,7 @@ def build_qa_one(d, f, i):
         pn += f'<a href="/qa/{prev_["slug"]}.html">← {e(prev_["q"])}</a>'
     if next_:
         pn += f'<a href="/qa/{next_["slug"]}.html">{e(next_["q"])} →</a>'
-    news_link = ' · <a href="/news/">소식 보기</a>' if d.news else ''
+    news_link = '<a href="/news/">소식 보기</a>' if d.news else ''
     body = f'''<div class="wrap narrow">
 <p class="crumb"><a href="/qa/">← 자주 묻는 질문</a></p>
 <h1>{e(f['q'])}</h1>
@@ -603,9 +619,10 @@ def build_news_one(d, i):
     imgs = ''.join(f'<img src="{e(p)}" alt="{e(n["title"])}" loading="lazy">' for p in n['photos'])
     menus = ''
     if n['menu_ids']:
-        names = ', '.join(e(d.items[m]['name']) for m in n['menu_ids'])
+        names = ', '.join(e(d.items[m]['name'].lstrip('↳ ').strip()) for m in n['menu_ids'])
         menus = f'<aside class="menubox">이 소식의 메뉴: {names} · 가격은 <a href="/menu/">메뉴판</a>에서 확인하세요.</aside>'
-    age = '<p class="age">주류는 19세 미만 판매하지 않습니다.</p>' if n['category'] == '주류 입고' else ''
+    drink = n['category'] == '주류 입고' or any(w in n['body_filled'] for w in ('전통주', '막걸리', '약주', '청주', '소주', '하이볼', '와인', '맥주'))
+    age = '<p class="age">주류는 19세 미만 판매하지 않습니다.</p>' if drink and '19세 미만' not in n['body_filled'] else ''
     older = d.news[i + 1] if i + 1 < len(d.news) else None
     newer = d.news[i - 1] if i > 0 else None
     pn = ''
@@ -622,7 +639,7 @@ def build_news_one(d, i):
 <div class="prose">{paras}</div>
 {menus}{age}
 <div class="btn-row"><a class="btn primary" href="{e(d.store['bookingUrl'])}" data-ev="reserve_click" rel="noopener">네이버 예약하기</a><a class="btn" href="{e(n['instagram_url'])}" rel="noopener">인스타그램 원본</a></div>
-<p class="rel"><a href="/qa/">자주 묻는 질문</a></p>
+<p class="rel">{''.join(f'<a href="{e(r["href"])}">{e(r["label"])}</a>' for r in n.get('related', []))}<a href="/qa/">자주 묻는 질문</a></p>
 <nav class="prevnext" aria-label="이전 다음 소식">{pn}</nav>
 </article>
 '''
@@ -761,6 +778,11 @@ def llms_full(d):
     L += ['', '## 안내글', f'전체: {BASE}/guide/']
     L += [f'- [{g["title"]}]({BASE}/guide/{g["slug"]}.html) ({g["keyword"]})' for g in d.guides]
     L += [f'- [{g["title"]}]({BASE}/menu/guide/{g["slug"]}.html)' for g in d.menu_guides]
+    if d.news:
+        L += ['', '## 최근 소식 전문', f'전체: {BASE}/news/']
+        for n in d.news[:5]:
+            L += ['', f'### {n["date"]} {n["title"]}', f'분류: {n["category"]}', oneline(n['body_filled']),
+                  f'출처: {BASE}/news/{n["date"]}-{n["slug"]}.html']
     L += ['', f'최종 수정일: {d.today}', '주류는 19세 미만 판매하지 않습니다.']
     return '\n'.join(L) + '\n'
 

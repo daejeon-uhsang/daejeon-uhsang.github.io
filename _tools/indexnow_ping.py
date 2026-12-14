@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""IndexNow 제출(Bing 엔드포인트): python3 _tools/indexnow_ping.py [--dry]
+"""IndexNow 제출(Bing 엔드포인트): python3 _tools/indexnow_ping.py [--dry] [--only URL ...]
+--only: 주어진 주소만 제출(새 소식 1건 등, 사이트 주소만 허용).
 배포가 끝난 뒤 1회만 실행한다. 대문·Q&A·안내글·소식·메뉴판 주소를 sitemap-root.xml·메뉴 저장소 sitemap에서 모아 보낸다.
 키 파일(<키>.txt, 공개값)은 루트에 있어야 한다. 실패하면 한 번만 다시 시도한다. HTTP 코드를 출력한다."""
 import json, pathlib, re, sys, time, urllib.request, urllib.error
@@ -49,7 +50,13 @@ def post(payload):
 
 def main():
     k = key()
-    payload = {'host': HOST, 'key': k, 'keyLocation': f'{BASE}/{k}.txt', 'urlList': urls()}
+    lst = urls()
+    if '--only' in sys.argv:
+        lst = [u for u in sys.argv[sys.argv.index('--only') + 1:] if not u.startswith('--')]
+        bad = [u for u in lst if not u.startswith(BASE + '/')]
+        if not lst or bad:
+            sys.exit(f'--only 는 {BASE}/ 주소만 (오류: {bad or "없음"})')
+    payload = {'host': HOST, 'key': k, 'keyLocation': f'{BASE}/{k}.txt', 'urlList': lst}
     print(f'제출 {len(payload["urlList"])}개')
     if '--dry' in sys.argv:
         print('\n'.join(payload['urlList'])); return

@@ -5,7 +5,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / '_tools'))
 import sitelib
 
-D = sitelib.Data('2026-12-14')
+_m = re.search(r'최종 수정일: (\d{4}-\d{2}-\d{2})', (ROOT / 'llms-full.txt').read_text(encoding='utf-8'))
+D = sitelib.Data(_m.group(1) if _m else '2026-12-14')  # 마지막 빌드 날짜 기준(날짜가 바뀌어도 시험이 깨지지 않게)
 PAGES = sorted(p for p in ROOT.rglob('*.html') if not any(x in p.parts for x in ('_tools', '_tests', '_data', '.git')) and not p.name.startswith('naver'))
 CSS = (ROOT / 'assets' / 'site.css').read_text(encoding='utf-8')
 
@@ -51,7 +52,10 @@ class Static(unittest.TestCase):
             self.assertIn(h['label'], t)  # 스크립트 없이도 보이는 영업시간 글자
         self.assertIn('정기 휴무 없음', t)
         self.assertIn('최소 하루 전', t)
-        self.assertNotIn('id="recent-news"', t)  # 소식 0건이면 칸 숨김
+        if D.news:  # 소식이 있으면 '최근 소식' 칸, 0건이면 칸 숨김
+            self.assertIn('id="recent-news"', t)
+        else:
+            self.assertNotIn('id="recent-news"', t)
         self.assertNotIn('연중무휴', t)
 
     def test_search_terms_and_manjib_rule(self):
@@ -168,7 +172,7 @@ class Static(unittest.TestCase):
         self.assertIn('/sitemap-root.xml', t)
         self.assertIn('/menu/sitemap.xml', t)
         root = (ROOT / 'sitemap-root.xml').read_text()
-        self.assertEqual(root.count('<url>'), 3 + 16)  # 대문+Q&A 목록+안내글 목록+16 (소식 0건이면 /news/ 제외)
+        self.assertEqual(root.count('<url>'), 3 + 16 + (1 + len(D.news) if D.news else 0))  # 대문+Q&A 목록+안내글 목록+16 (+소식 목록·소식, 0건이면 /news/ 제외)
 
     def test_css_rules(self):
         tk = tokens()
@@ -230,10 +234,10 @@ class Static(unittest.TestCase):
         self.assertNotIn('Disallow', rb)
         self.assertIn('Sitemap: https://daejeon-uhsang.github.io/sitemap.xml', rb)
         lf = (ROOT / 'llms-full.txt').read_text(encoding='utf-8')
-        self.assertIn('기준일: 2026-12-14', lf)
+        self.assertIn('기준일: ' + D.today, lf)
         self.assertIn('한우 암소 1++ 육사시미 — 35,000원', lf)
         self.assertIn('순대볶음 주문 10건 중 약 3건에 파스타 면사리가 함께 나갔습니다(2025-12-14~2026-12-13, 889건 중 248건).', lf)
-        self.assertEqual(lf.count('\n### ') - sum(1 for s in D.menu['sections'] for _ in [0]) - len(D.home['pairCards']), len(D.faq))
+        self.assertEqual(lf.count('\n### ') - sum(1 for s in D.menu['sections'] for _ in [0]) - len(D.home['pairCards']) - min(5, len(D.news)), len(D.faq))
         for it in D.items.values():
             self.assertIn(it['name'].lstrip('↳ ').strip(), lf)
         for w in ('어복쟁반', '맛집', '폐업'):
@@ -241,10 +245,16 @@ class Static(unittest.TestCase):
         self.assertIn('llms-full.txt', (ROOT / 'llms.txt').read_text(encoding='utf-8'))
         for p in PAGES:
             t = p.read_text(encoding='utf-8')
-            self.assertIn('<meta property="og:updated_time" content="2026-12-14">', t, p.name)
+            m = re.search(r'<meta property="og:updated_time" content="(\d{4}-\d{2}-\d{2})">', t)
+            self.assertTrue(m, p.name)
+            rel = str(p.relative_to(ROOT))
+            news = next((n for n in D.news if rel == f'news/{n["date"]}-{n["slug"]}.html'), None)
+            guide = next((g for g in D.guides if rel == f'guide/{g["slug"]}.html'), None)
+            expect = news['modified'] if news else guide['modified'] if guide else D.today
+            self.assertEqual(m.group(1), expect, p.name)  # 페이지별 기대 날짜와 대조
             self.assertIn('"dateModified"', t, p.name)
         home = json.loads(re.findall(r'ld\+json">(.*?)</script>', (ROOT / 'index.html').read_text(), re.S)[0])
-        self.assertEqual(home['dateModified'], '2026-12-14')
+        self.assertEqual(home['dateModified'], D.today)
         for k in ('servesCuisine', 'priceRange', 'acceptsReservations', 'hasMenu', 'geo'):
             self.assertTrue(home.get(k) not in (None, '', []), k)
         self.assertEqual(home['hasMenu'], 'https://daejeon-uhsang.github.io/menu/')
@@ -252,6 +262,44 @@ class Static(unittest.TestCase):
 
     def test_menu_untouched(self):
         self.assertFalse((ROOT / 'menu').exists())
+
+
+class RealNews(unittest.TestCase):
+    """실제 게시된 소식(12/14 송년 1호 등) 공통 확인."""
+    def test_each_news_page(self):
+        for n in D.news:
+            p = ROOT / 'news' / f'{n["date"]}-{n["slug"]}.html'
+            t = p.read_text(encoding='utf-8')
+            j = [json.loads(x) for x in re.findall(r'ld\+json">(.*?)</script>', t, re.S)]
+            na = [x for x in j if x.get('@type') == 'NewsArticle']
+            self.assertEqual(len(na), 1, p.name)
+            self.assertEqual(na[0]['headline'], n['title'])
+            self.assertEqual(na[0]['datePublished'], n['date'])
+            self.assertTrue(na[0].get('image'))
+            self.assertIn(f'<link rel="canonical" href="https://daejeon-uhsang.github.io/news/{n["date"]}-{n["slug"]}.html">', t)
+            self.assertIn(D.store['bookingUrl'], t)  # 예약 링크
+            for r in n.get('related', []):
+                self.assertIn(f'href="{r["href"]}"', t)
+            if any(w in n['body_filled'] for w in ('전통주', '약주', '청주', '소주')):
+                self.assertIn('19세 미만', t)  # 주류 문구
+            self.assertIn(n['decision'], (ROOT / '_data/news' / f'{n["date"]}-{n["slug"]}.json').read_text(encoding='utf-8'))
+            self.assertNotIn('{', re.sub(r'<script.*?</script>|<style.*?</style>', '', t, flags=re.S))  # 치환 안 된 {메뉴명} 없음
+
+    def test_year_end_party_matches_approved_text(self):
+        n = next((x for x in D.news if x['slug'] == 'year-end-party'), None)
+        if n is None:
+            self.skipTest('송년 소식 없음')
+        t = (ROOT / 'news/2026-12-14-year-end-party.html').read_text(encoding='utf-8')
+        self.assertIn('/menu/guide/year-end-party.html', t)
+        self.assertIn('백순대 내장볶음 소 25,000원, 중 35,000원<br>', t)  # 줄바꿈 유지
+        self.assertIn('instagram.com/p/Dg6hCsmmHfT/', t)
+
+    def test_related_validation(self):
+        for bad in ([{'href': 'https://evil.example/', 'label': '나쁜 링크'}], [{'href': '/menu/guide/../x.html', 'label': '경로'}],
+                    [{'href': '/menu/', 'label': ''}], [{'href': '/qa/'}] * 5):
+            with self.assertRaises(SystemExit):
+                sitelib.check_related(bad, 'x')
+        sitelib.check_related([{'href': '/menu/guide/year-end-party.html', 'label': '송년회 안내'}], 'x')
 
 
 class NewsBuild(unittest.TestCase):
@@ -278,13 +326,18 @@ class NewsBuild(unittest.TestCase):
                               capture_output=True, text=True, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
 
     def test_1_rejects_forbidden_and_rolls_back(self):
+        def snap():
+            return {str(p.relative_to(self.site)): p.read_bytes() for p in self.site.rglob('*')
+                    if p.is_file() and not any(x in p.parts for x in ('__pycache__', '_tests', '_tools'))}
+        before = snap()
         bad = dict(self.good, slug='bad', body='이번 주 할인 행사')
         r = self.run_nb(bad)
+        self.assertEqual(snap(), before, '실패 뒤 사이트 파일이 실행 전과 다름')
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('금지어', r.stderr + r.stdout)
         self.assertFalse((self.site / '_data/news/2026-12-12-bad.json').exists())
-        self.assertEqual(list((self.site / 'news').glob('20*.html')), [])
-        self.assertEqual(list((self.site / 'news/img').glob('bad-*')) if (self.site / 'news/img').exists() else [], [])
+        self.assertEqual(list((self.site / 'news').glob('*-bad.html')), [])
+        self.assertEqual(list((self.site / 'news/img').glob('*bad-*')) if (self.site / 'news/img').exists() else [], [])
 
     def test_2_rejects_missing_decision_and_bad_menu(self):
         g = dict(self.good); g.pop('decision')
@@ -380,7 +433,7 @@ class NewsBuild(unittest.TestCase):
         r = subprocess.run([sys.executable, str(self.site / '_tools' / 'news_build.py'), '--remove', 'news:2026-12-12-mungtigi', '--today', '2026-12-14'], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse((self.site / 'news/2026-12-12-mungtigi.html').exists())
-        self.assertNotIn('id="recent-news"', (self.site / 'index.html').read_text())
+        self.assertNotIn('2026-12-12-mungtigi', (self.site / 'index.html').read_text())
 
 
 try:
@@ -522,8 +575,10 @@ class Browser(unittest.TestCase):
         for path in self.PATHS + ['/guide/']:
             for w in (390, 1280):
                 pg = self.page(w, 700)
-                pg.goto(self.base + path)
+                pg.goto(self.base + path, wait_until='networkidle')
+                pg.evaluate('document.fonts.ready.then(()=>1)')  # 글꼴 적용 뒤 높이로 판정(가끔 실패하던 원인)
                 pg.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+                pg.wait_for_timeout(100)
                 r = pg.evaluate('''()=>{const bar=document.querySelector('.bottombar').getBoundingClientRect().top;
                   const last=[...document.querySelectorAll('footer *')].filter(e=>e.children.length===0&&e.textContent.trim()).pop().getBoundingClientRect().bottom;
                   return [last,bar,document.documentElement.scrollHeight]}''')
