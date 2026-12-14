@@ -98,6 +98,15 @@ class Static(unittest.TestCase):
         self.assertIn('Google Fonts', t)
         self.assertIn('지나친 음주는 건강을 해칩니다', t)
 
+    def test_d23_names_and_mungtigi(self):
+        for p in PAGES + [ROOT / 'llms.txt']:
+            tx = p.read_text(encoding='utf-8')
+            self.assertNotIn('한우 1++ 육사시미', tx.replace('한우 암소 1++ 육사시미', ''), p.name)
+        self.assertIn('한우 암소 1++ 육사시미', (ROOT / 'qa/yukhoe-yuksasimi-cut.html').read_text(encoding='utf-8'))
+        self.assertIn('(토요일 제외)', (ROOT / 'qa/mungtigi-reservation.html').read_text(encoding='utf-8'))
+        self.assertIn('최소 하루 전까지 예약해 주세요(토요일 제외)', (ROOT / 'index.html').read_text(encoding='utf-8'))
+        self.assertIn('최소 하루 전 예약, 토요일 제외', (ROOT / 'llms.txt').read_text(encoding='utf-8'))
+
     def test_every_page_shell(self):
         for p in PAGES:
             t = p.read_text(encoding='utf-8')

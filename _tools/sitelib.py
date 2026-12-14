@@ -92,6 +92,10 @@ class Data:
                 self.prices[it['name']] = pt
                 self.prices['병:' + it['name']] = it.get('priceBottle') or ''
                 self.prices['잔:' + it['name']] = it.get('priceGlass') or ''
+        for new, old in self.home.get('nameAliases', {}).items():  # 정식 명칭 정정: menu.json 이 아직 옛 이름이면 가격 조회만 옛 이름으로 연결
+            for pre in ('', '병:', '잔:'):
+                if pre + old in self.prices and pre + new not in self.prices:
+                    self.prices[pre + new] = self.prices[pre + old]
         self._apply_fixes()
         self._check_store()
         sm = [int(re.sub(r'\D', '', it['priceBottle'] or it['priceGlass'])) for it in self.items.values() if it['name'].startswith('전통주 샘플러')]
