@@ -22,6 +22,7 @@ SRC = pathlib.Path(os.environ.get('DAEJEON_MENU_SRC', '~/Downloads/3')).expandus
 BASE = 'https://daejeon-uhsang.github.io'
 GA_ID = 'G-5HZ7QFKDK9'  # 공개 측정 ID(메뉴판과 같은 스트림)
 NAVER_VERIFY = '33ec54a5c5c223de47436a7a98ee5feaed0bd40a'
+GOOGLE_VERIFY = '4gPEdGPH3S7AzFkNcOk5FT0_lksKuqqevqmVoS9Vxe0'
 OG_IMAGE = BASE + '/menu/art/og.jpg'
 DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -277,7 +278,7 @@ def head(d, title, desc, path, ld=None, extra='', robots='', verify=False):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{'<meta name="naver-site-verification" content="' + NAVER_VERIFY + '">' + chr(10) if verify else ''}<title>{e(title)}</title>
+{'<meta name="naver-site-verification" content="' + NAVER_VERIFY + '">' + chr(10) if verify else ''}{'<meta name="google-site-verification" content="' + GOOGLE_VERIFY + '">' + chr(10) if verify else ''}<title>{e(title)}</title>
 <meta name="description" content="{e(oneline(desc))}">
 <link rel="canonical" href="{e(url)}">
 {'<meta name="robots" content="' + robots + '">' + chr(10) if robots else ''}<meta property="og:type" content="website">

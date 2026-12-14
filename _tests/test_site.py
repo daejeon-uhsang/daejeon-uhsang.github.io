@@ -45,6 +45,7 @@ class Static(unittest.TestCase):
         self.assertNotIn('http-equiv="refresh"', t)
         self.assertIn('<link rel="canonical" href="https://daejeon-uhsang.github.io/">', t)
         self.assertIn('name="naver-site-verification" content="33ec54a5c5c223de47436a7a98ee5feaed0bd40a"', t)
+        self.assertIn('<meta name="google-site-verification" content="4gPEdGPH3S7AzFkNcOk5FT0_lksKuqqevqmVoS9Vxe0">', t)
         self.assertEqual((ROOT / 'naver80e37b478464afb70dd19d4c5897006c.html').read_text(), 'naver-site-verification: naver80e37b478464afb70dd19d4c5897006c.html')
         for h in D.store['hours']:
             self.assertIn(h['label'], t)  # 스크립트 없이도 보이는 영업시간 글자
